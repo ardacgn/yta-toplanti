@@ -203,19 +203,37 @@ main{padding-block:16px 64px}
 .pbar select{max-width:100%}
 .calwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
 .cal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line)}
-.cgrid>*{background:var(--surface)}
-.dow{font-size:12px;font-weight:600;color:var(--muted);text-align:center;padding:8px 2px}
-.cgrid>.off{background:var(--bg)}
-.day{border:0;text-align:left;cursor:pointer;padding:6px;min-height:104px;display:flex;flex-direction:column;gap:3px;align-items:stretch;min-width:0}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));column-gap:1px;background:var(--line);border-top:1px solid var(--line)}
+.week.body{grid-template-rows:30px repeat(3,22px) 20px}
+.dow{background:var(--surface);font-size:12px;font-weight:600;color:var(--muted);text-align:center;padding:8px 2px}
+.week .off{background:var(--bg);grid-row:1/-1}
+.day{grid-row:1/-1;border:0;text-align:left;cursor:pointer;padding:5px 6px;background:var(--surface);display:flex;align-items:flex-start;min-width:0}
 .day:hover{background:var(--sunk)}
 .day:focus-visible{outline-offset:-2px}
 .day[aria-pressed=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
-.dn{font-family:var(--f-mono);font-size:12px;line-height:22px;min-width:22px;text-align:center;align-self:flex-start;border-radius:11px}
+.dn{display:inline-block;font-family:var(--f-mono);font-size:12px;line-height:22px;min-width:22px;text-align:center;border-radius:11px}
 .day.today .dn{background:var(--accent);color:var(--accent-ink)}
-.chip{display:block;font-size:12px;line-height:1.35;padding:2px 5px;border-left:3px solid var(--dc);background:var(--sunk);border-radius:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip.k{color:var(--muted);text-decoration:line-through}
-.more-n{font-size:12px;color:var(--muted);padding-left:5px}
+.ev{pointer-events:none;z-index:1;align-self:center;height:19px;margin:0 4px;display:flex;align-items:center;min-width:0;font-size:12px;line-height:19px;border-radius:4px;background:var(--sunk);color:var(--ink)}
+.ev .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;flex:1;min-width:0}
+.ev.plain{border-left:3px solid var(--dc)}
+.ev.range{background:color-mix(in srgb, var(--dc) 24%, var(--surface));border-left:4px solid var(--dc);font-weight:500}
+.ev.range.from{border-left:0;border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
+.ev.range.to{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.ev .fl{flex:none;align-self:stretch;padding:0 5px;background:var(--dc);color:var(--surface);border-radius:0 4px 4px 0;font-size:11px}
+.ev.soon .fl{background:var(--warn)}
+.ev.late{background:color-mix(in srgb, var(--danger) 18%, var(--surface))}
+.ev.late .fl{background:var(--danger)}
+.ev.k{opacity:.6} .ev.k .tx{text-decoration:line-through}
+.more-n{pointer-events:none;z-index:1;font-size:12px;line-height:18px;color:var(--muted);padding-left:8px}
+.dlb{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.dlb.soon{background:var(--warn-soft);color:var(--warn)}
+.dlb.late{background:color-mix(in srgb, var(--danger) 16%, var(--surface));color:var(--danger)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.badges .pstat{margin-top:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 2px 0;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dlcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}
+.side>h2 .count{margin-left:6px}
 .side{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
 .side>h2{font-family:var(--f-display);font-weight:650;font-size:17px;margin:0;padding:14px 14px 10px}
 .side>p{margin:0;padding:0 14px 14px;color:var(--muted);font-size:14px}
@@ -223,15 +241,19 @@ main{padding-block:16px 64px}
 .undated{margin-top:16px}
 @media (max-width:860px){ .calwrap{grid-template-columns:1fr} }
 @media (max-width:620px){
-  .day{min-height:54px;padding:4px;flex-direction:row;flex-wrap:wrap;align-content:flex-start;gap:3px}
-  .day .dn{width:100%;text-align:left;min-width:0}
-  .day.today .dn{width:22px;text-align:center;margin-right:50%}
-  .chip{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:var(--dc);font-size:0}
-  .chip.k{opacity:.4}
-  .more-n{font-size:11px;line-height:8px;padding:0}
+  .week.body{grid-template-rows:27px repeat(3,9px) 14px}
+  .day{padding:3px}
+  .ev{height:6px;margin:0 3px;border-radius:3px}
+  .ev .tx{display:none}
+  .ev.plain,.ev.range{border-left:0;background:var(--dc);justify-content:flex-end}
+  .ev.range{background:color-mix(in srgb, var(--dc) 55%, var(--surface))}
+  .ev.range.late{background:color-mix(in srgb, var(--danger) 50%, var(--surface))}
+  .ev .fl{font-size:0;width:7px;padding:0;border-radius:0 3px 3px 0}
+  .more-n{font-size:11px;line-height:13px;padding-left:4px}
 }
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .two>*{width:100%}
+.two input,.two select{width:100%}
 
 /* departments panel */
 .dlist{display:grid;gap:6px;margin-bottom:10px}
@@ -300,7 +322,7 @@ const STL = {konusuldu:'Konuşuldu', ertelendi:'Ertelendi', bekliyor:'Konuşulma
 const PST = {planlandi:'Planlandı', devam:'Devam ediyor', tamam:'Tamamlandı'};
 const PNEXT = {planlandi:'devam', devam:'tamam', tamam:'planlandi'};
 const S = {
-  view: location.hash==='#program' ? 'program' : 'toplanti', month:'', programs:[], progMonth:'', progErr:false, editProg:null, pview:'takvim', day:'', pdept:'',
+  view: location.hash==='#program' ? 'program' : 'toplanti', month:'', programs:[], dls:[], progMonth:'', progErr:false, editProg:null, pview:'takvim', day:'', pdept:'',
   phase:'boot', // boot | config | gate | ready | error
   myName:'', depts:[], meetings:[], loadedM:false, mid:null, topics:[], notes:[], seenPhase:{},
   tab:'gundem', panel:null, drafts:{}, editTopic:null, editNote:null, confirm:null,
@@ -320,6 +342,17 @@ const dur = ms => { const m=Math.max(0,Math.round(ms/60000)); const h=Math.floor
 const monthShift = (ym,n) => { const [y,mo]=ym.split('-').map(Number); const d=new Date(y,mo-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
 const fmtMonth = ym => { const [y,mo]=ym.split('-').map(Number); return new Date(y,mo-1,1).toLocaleDateString('tr-TR',{month:'long',year:'numeric'}); };
 const fmtDay = iso => new Date(iso+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'short'});
+const dayDiff = (a,b) => Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
+const addDays = (iso,n) => { const d=new Date(iso+'T12:00:00'); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+/* bitiş tarihi = deadline */
+function dlInfo(p){
+  if(!p.end || p.status==='tamam') return {c:'',t:''};
+  const n=dayDiff(todayIso(),p.end);
+  return n<0 ? {c:'late',t:`${-n} gün gecikti`} : n===0 ? {c:'soon',t:'Son gün bugün'} : n===1 ? {c:'soon',t:'Son gün yarın'} : {c:n<=3?'soon':'',t:`${n} gün kaldı`};
+}
+const fmtRange = p => !p.date ? '' : !p.end ? fmtDay(p.date) : p.end===p.date ? `Son gün ${fmtDay(p.end)}` : `${fmtDay(p.date)} – ${fmtDay(p.end)}`;
+const covers = (p,iso) => !!p.date && p.date<=iso && (p.end||p.date)>=iso;
+const findProg = id => S.programs.find(x=>x.id===id) || S.dls.find(x=>x.id===id);
 const monthEnd = ym => { const [y,mo]=ym.split('-').map(Number); return ym+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0'); };
 S.month = todayIso().slice(0,7);
 S.day = todayIso();
@@ -335,7 +368,7 @@ function toast(msg){ S.toast=msg; sched(); clearTimeout(toastT); toastT=setTimeo
 const mapM = r => ({id:r.id, title:r.title, date:r.meeting_date, phase:r.phase, current:r.current_item, startedAt:r.started_at, endedAt:r.ended_at, createdAt:r.created_at, attendees:r.attendees||'', recorder:r.recorder||'', chair:r.chair||''});
 const mapT = r => ({id:r.id, dept:r.dept, title:r.title, detail:r.detail, byLabel:r.by_label, createdAt:r.created_at, status:r.status, carriedFrom:r.carried_from, carriedDate:r.carried_date});
 const mapN = r => ({id:r.id, topic:r.topic, kind:r.kind, text:r.body, owner:r.owner, byLabel:r.by_label, createdAt:r.created_at});
-const mapP = r => ({id:r.id, dept:r.dept, title:r.title, detail:r.detail||'', date:r.plan_date||'', owner:r.owner||'', status:r.status||'planlandi', byLabel:r.by_label, createdAt:r.created_at});
+const mapP = r => ({id:r.id, dept:r.dept, title:r.title, detail:r.detail||'', date:r.plan_date||'', end:r.end_date||'', owner:r.owner||'', status:r.status||'planlandi', byLabel:r.by_label, createdAt:r.created_at});
 async function q(p){ const {data,error}=await p; if(error) throw error; return data; }
 function makeClient(pw){
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -369,12 +402,15 @@ async function refresh(){
     if(S.view==='program'){
       const mo=S.month;
       try{
-        const p=await q(sb.from('programs').select('*').eq('month',mo));
-        if(mo===S.month){ S.programs=p.map(mapP); S.progMonth=mo; S.progErr=false; }
+        const [p,dl]=await Promise.all([
+          q(sb.from('programs').select('*').or(`month.eq.${mo},and(plan_date.lte.${monthEnd(mo)},end_date.gte.${mo}-01)`)),
+          q(sb.from('programs').select('*').not('end_date','is',null).neq('status','tamam').order('end_date',{ascending:true}))
+        ]);
+        if(mo===S.month){ S.programs=p.map(mapP); S.dls=dl.map(mapP); S.progMonth=mo; S.progErr=false; }
       }catch(e){ console.error(e); if(mo===S.month) S.progErr=true; }
     }
     S.offline=false;
-    const ns=JSON.stringify([S.view,S.month,S.programs,S.progMonth,S.progErr,S.depts,S.meetings,S.topics,S.notes,S.mid,S.tab]);
+    const ns=JSON.stringify([S.view,S.month,S.programs,S.dls,S.progMonth,S.progErr,S.depts,S.meetings,S.topics,S.notes,S.mid,S.tab]);
     if(ns!==sig){ sig=ns; sched(); }
   } catch(e){ if(!S.offline){ S.offline=true; sched(); } }
   finally { refreshing=false; if(again){ again=false; refresh(); } }
@@ -435,7 +471,7 @@ function setView(v, fromHash){
   if(!fromHash){ try{ history.replaceState(null,'', v==='program' ? '#program' : S.mid ? '#m-'+S.mid : location.pathname); }catch(e){} }
   sched(); refresh();
 }
-function setMonth(ym){ S.month=ym; S.day = ym===todayIso().slice(0,7) ? todayIso() : ym+'-01'; S.programs=[]; S.progMonth=''; Object.keys(S.drafts).forEach(k=>{ if(k.startsWith('pd-')) S.drafts[k]=''; }); S.progErr=false; S.editProg=null; S.confirm=null; sched(); refresh(); }
+function setMonth(ym){ S.month=ym; S.day = ym===todayIso().slice(0,7) ? todayIso() : ym+'-01'; S.programs=[]; S.progMonth=''; Object.keys(S.drafts).forEach(k=>{ if(k.startsWith('pd-')||k.startsWith('pe-')||k==='cs'||k==='ce') S.drafts[k]=''; }); S.progErr=false; S.editProg=null; S.confirm=null; sched(); refresh(); }
 
 /* ---------- actions ---------- */
 const updM = (id, patch) => q(sb.from('meetings').update(patch).eq('id', id));
@@ -456,11 +492,11 @@ async function act(a, ds){
     case 'view': setView(ds.v); break;
     case 'month': setMonth(ds.n==='0' ? todayIso().slice(0,7) : monthShift(S.month, Number(ds.n))); break;
     case 'pview': S.pview=ds.v; S.editProg=null; S.confirm=null; break;
-    case 'day': S.day=ds.d; S.editProg=null; S.confirm=null; break;
-    case 'progStatus': { const p=S.programs.find(x=>x.id===ds.id); if(!p) break;
+    case 'day': S.day=ds.d; S.drafts.cs=ds.d; if(D('ce') && D('ce')<ds.d) S.drafts.ce=''; S.editProg=null; S.confirm=null; break;
+    case 'progStatus': { const p=findProg(ds.id); if(!p) break;
       await guard(()=>q(sb.from('programs').update({status:PNEXT[p.status]}).eq('id', p.id))); break; }
-    case 'editProg': { const p=S.programs.find(x=>x.id===ds.id); if(!p) break;
-      S.editProg=p.id; S.drafts['ept']=p.title; S.drafts['epx']=p.detail; S.drafts['epd']=p.date; S.drafts['epo']=p.owner; break; }
+    case 'editProg': { const p=findProg(ds.id); if(!p) break;
+      S.editProg=p.id; S.drafts['ept']=p.title; S.drafts['epx']=p.detail; S.drafts['epd']=p.date; S.drafts['epe']=p.end; S.drafts['epo']=p.owner; break; }
     case 'delProg':
       if(S.confirm!=='p:'+ds.id){ S.confirm='p:'+ds.id; break; }
       S.confirm=null; await guard(()=>q(sb.from('programs').delete().eq('id', ds.id)), 'Program silindi'); break;
@@ -558,6 +594,12 @@ async function act(a, ds){
   }
   sched();
 }
+function progDates(sk,ek,def){
+  let a=D(sk)||def||'', b=D(ek);
+  if(b && !a) a=b;
+  if(b && b<a){ toast('Bitiş tarihi başlangıçtan önce olamaz.'); return null; }
+  return {plan_date:a||null, end_date:b||null};
+}
 async function formAct(f, ds){
   if(f==='gate') return submitGate();
   const m=cur();
@@ -565,24 +607,31 @@ async function formAct(f, ds){
     case 'addProg': {
       const k=ds.dept; const title=D('pt-'+k).trim(); if(!title) return;
       if(needName()) return;
+      const dt=progDates('pd-'+k,'pe-'+k); if(!dt) return;
       const ok=await guard(()=>q(sb.from('programs').insert({
-        month:S.month, dept:k, title, detail:D('px-'+k).trim(), plan_date:D('pd-'+k)||null, owner:D('po-'+k).trim()||null,
+        month:dt.plan_date?dt.plan_date.slice(0,7):S.month, dept:k, title, detail:D('px-'+k).trim(), ...dt, owner:D('po-'+k).trim()||null,
         by_label:S.myName.trim(), created_at:Date.now()})), 'Programa eklendi');
-      if(ok) ['pt-','px-','pd-','po-'].forEach(x=>{ S.drafts[x+k]=''; });
+      if(ok) ['pt-','px-','pd-','pe-','po-'].forEach(x=>{ S.drafts[x+k]=''; });
       break; }
     case 'addCal': {
       const title=D('ct').trim(); if(!title) return;
       const dept=calDept(); if(!dept){ toast('Önce departmanını seç.'); const el=document.getElementById('f-cdept'); if(el) el.focus(); return; }
       if(needName()) return;
+      const dt=progDates('cs','ce',S.day); if(!dt) return;
       const ok=await guard(()=>q(sb.from('programs').insert({
-        month:S.month, dept, title, detail:D('cx').trim(), plan_date:S.day, owner:D('co').trim()||null,
+        month:dt.plan_date.slice(0,7), dept, title, detail:D('cx').trim(), ...dt, owner:D('co').trim()||null,
         by_label:S.myName.trim(), created_at:Date.now()})), 'Programa eklendi');
-      if(ok){ lsSet('yta-yk-dept', dept); S.drafts.cdept=dept; ['ct','cx','co'].forEach(x=>{ S.drafts[x]=''; });
+      if(ok){ lsSet('yta-yk-dept', dept); S.drafts.cdept=dept; ['ct','cx','co','ce'].forEach(x=>{ S.drafts[x]=''; });
+        if(dt.plan_date.slice(0,7)!==S.month) setMonth(dt.plan_date.slice(0,7));
+        S.day=dt.plan_date; S.drafts.cs=dt.plan_date;
         if(S.pdept && S.pdept!==dept) S.pdept=''; }
       break; }
     case 'saveProg': {
       const title=D('ept').trim(); if(!title) return;
-      if(await guard(()=>q(sb.from('programs').update({title, detail:D('epx').trim(), plan_date:D('epd')||null, owner:D('epo').trim()||null}).eq('id', ds.id)))){ S.editProg=null; if(D('epd')) S.day=D('epd'); }
+      const dt=progDates('epd','epe'); if(!dt) return;
+      const old=findProg(ds.id);
+      if(await guard(()=>q(sb.from('programs').update({title, detail:D('epx').trim(), ...dt, ...(dt.plan_date?{month:dt.plan_date.slice(0,7)}:{}), owner:D('epo').trim()||null}).eq('id', ds.id)))){ S.editProg=null;
+        if(S.pview==='takvim' && dt.plan_date && (!old || old.date!==dt.plan_date)){ if(dt.plan_date.slice(0,7)!==S.month) setMonth(dt.plan_date.slice(0,7)); S.day=dt.plan_date; S.drafts.cs=dt.plan_date; } }
       break; }
     case 'addTopic': {
       const k=ds.dept; const title=D('tt-'+k).trim(); if(!title) return;
@@ -752,46 +801,77 @@ function viewGundem(){
       <div class="more">${ta('td-'+g.id,'Kısa açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Gündeme ekle</button></div></div></form>`}
   </article>`).join('')}</div>`;
 }
-function progFields(t,x,d,o){
-  return `${inp(t,'Ne planlanıyor?','aria-label="Program başlığı"')}
-    <div class="two"><label class="field"><span>Tarih (isteğe bağlı)</span><input type="date" id="f-${t}-date" data-draft="${d}" value="${esc(D(d))}" min="${S.month}-01" max="${monthEnd(S.month)}"></label>
-    <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp(o,'Ad Soyad')}</label></div>
-    ${ta(x,'Açıklama (isteğe bağlı)',2)}`;
+const dateIn = (key, val, extra='') => `<input type="date" id="f-${key}" data-draft="${key}" value="${esc(val)}" ${extra}>`;
+const startLim = () => `min="${S.month}-01" max="${monthEnd(S.month)}"`;
+function dateFields(sk, ek, sv, lim){
+  return `<div class="two"><label class="field"><span>Başlangıç</span>${dateIn(sk,sv,lim)}</label>
+    <label class="field"><span>Bitiş / deadline</span>${dateIn(ek,D(ek))}</label></div>`;
+}
+function progFields(){
+  return `${inp('ept','Ne planlanıyor?','aria-label="Program başlığı"')}${dateFields('epd','epe',D('epd'),'')}
+    <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('epo','Ad Soyad')}</label>
+    ${ta('epx','Açıklama (isteğe bağlı)',2)}`;
 }
 function progGroups(){ return [{id:'genel',name:'Genel',ci:0,genel:true}, ...S.depts.map((d,i)=>({id:d.id,name:d.name,ci:(i%8)+1}))]; }
 function calDept(){ const v=S.drafts.cdept ?? (S.pdept || lsGet('yta-yk-dept') || ''); return progGroups().some(g=>g.id===v) ? v : ''; }
 function progRow(p, cal){
-  if(S.editProg===p.id) return `<li class="topic" style="grid-template-columns:1fr"><form class="editbox" data-form="saveProg" data-id="${p.id}">${progFields('ept','epx','epd','epo')}
+  if(S.editProg===p.id) return `<li class="topic" style="grid-template-columns:1fr"><form class="editbox" data-form="saveProg" data-id="${p.id}">${progFields()}
     <div class="rowend" style="margin:0"><button type="button" class="btn ghost sm" data-act="cancelEdit">Vazgeç</button><button class="btn pri sm">Kaydet</button></div></form></li>`;
   const pg=cal && progGroups().find(g=>g.id===p.dept);
+  const di=dlInfo(p);
   const c=p.status==='tamam'?'k':p.status==='devam'?'e':'p';
-  return `<li class="topic ${p.status==='tamam'?'done':''}">${cal?`<span class="dot" style="--dc:var(--c${pg?pg.ci:0});margin-top:6px"></span>`:`<span class="pday">${p.date?esc(fmtDay(p.date)):'—'}</span>`}<div style="min-width:0">
+  return `<li class="topic ${p.status==='tamam'?'done':''}">${cal?`<span class="dot" style="--dc:var(--c${pg?pg.ci:0});margin-top:6px"></span>`:`<span class="pday">${p.date?esc(fmtDay(p.end||p.date)):'—'}</span>`}<div style="min-width:0">
     <p class="t-title">${esc(p.title)}</p>${p.detail?`<p class="t-detail">${esc(p.detail)}</p>`:''}
     <p class="meta">${cal?`${esc(pg?pg.name:'Kaldırılmış departman')} · `:''}${p.owner?`Sorumlu: <b>${esc(p.owner)}</b> · `:''}Ekleyen: ${esc(who(p))}</p>
-    <button class="sp pstat ${c}" data-act="progStatus" data-id="${p.id}" title="Durumu değiştirmek için tıkla">${PST[p.status]}</button></div>
+    ${p.end?`<p class="meta"><b>${esc(fmtRange(p))}</b></p>`:''}
+    <div class="badges"><button class="sp pstat ${c}" data-act="progStatus" data-id="${p.id}" title="Durumu değiştirmek için tıkla">${PST[p.status]}</button>${di.t?`<span class="dlb ${di.c}">⚑ ${di.t}</span>`:''}</div></div>
     <div class="racts"><button class="btn ghost sm" data-act="editProg" data-id="${p.id}">Düzenle</button><button class="btn ghost sm danger" data-act="delProg" data-id="${p.id}" aria-label="Sil">${S.confirm==='p:'+p.id?'Sil?':'×'}</button></div></li>`;
+}
+function weekHtml(days, all, ci){
+  const from=days.find(Boolean), to=[...days].reverse().find(Boolean), td=todayIso();
+  const ev=all.filter(p=>p.date && p.date<=to && (p.end||p.date)>=from)
+    .map(p=>{ const e=p.end||p.date; return {p, a:days.indexOf(p.date<from?from:p.date), b:days.indexOf(e>to?to:e), len:dayDiff(p.date,e)}; })
+    .sort((x,y)=>(y.p.end?1:0)-(x.p.end?1:0) || y.len-x.len || x.a-y.a || (x.p.createdAt||0)-(y.p.createdAt||0));
+  const lanes=[[],[],[]], hid=Array(7).fill(0); let bars='';
+  ev.forEach(({p,a,b})=>{
+    const ln=lanes.findIndex(l=>{ for(let i=a;i<=b;i++) if(l[i]) return false; return true; });
+    if(ln<0){ for(let i=a;i<=b;i++) hid[i]++; return; }
+    for(let i=a;i<=b;i++) lanes[ln][i]=1;
+    const cont=p.date<from, more=(p.end||p.date)>to;
+    bars+=`<span class="ev ${p.end?'range':'plain'} ${cont?'from':''} ${more?'to':''} ${p.status==='tamam'?'k':dlInfo(p).c}" style="--dc:var(--c${ci(p.dept)});grid-column:${a+1}/${b+2};grid-row:${ln+2}"><span class="tx">${esc(p.title)}</span>${p.end&&!more?'<span class="fl">⚑</span>':''}</span>`;
+  });
+  return `<div class="week body">${days.map((iso,i)=>{
+    if(!iso) return `<span class="off" style="grid-column:${i+1}"></span>`;
+    const l=all.filter(p=>covers(p,iso)), dn=l.filter(p=>p.end===iso&&p.status!=='tamam').length;
+    return `<button class="day ${iso===td?'today':''}" id="day-${iso}" style="grid-column:${i+1}" data-act="day" data-d="${iso}" aria-pressed="${S.day===iso}" aria-label="${esc(fmtDate(iso))}, ${l.length} program${dn?`, ${dn} deadline`:''}"><span class="dn">${Number(iso.slice(8))}</span></button>`;
+  }).join('')}${bars}${hid.map((n,i)=>n?`<span class="more-n" style="grid-column:${i+1};grid-row:5">+${n}</span>`:'').join('')}</div>`;
 }
 function viewCal(){
   const gs=progGroups(); const ci=id=>(gs.find(g=>g.id===id)||{ci:0}).ci;
-  const all=S.programs.filter(p=>!S.pdept || p.dept===S.pdept).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+  const all=S.programs.filter(p=>!S.pdept || p.dept===S.pdept);
   const [y,mo]=S.month.split('-').map(Number);
-  const lead=(new Date(y,mo-1,1).getDay()+6)%7, n=new Date(y,mo,0).getDate(), tail=(7-(lead+n)%7)%7, td=todayIso();
-  const off=k=>'<span class="off"></span>'.repeat(k);
-  let cells='';
-  for(let i=1;i<=n;i++){
-    const iso=S.month+'-'+String(i).padStart(2,'0'); const l=all.filter(p=>p.date===iso);
-    const show=l.length>3?l.slice(0,2):l;
-    cells+=`<button class="day ${iso===td?'today':''}" id="day-${iso}" data-act="day" data-d="${iso}" aria-pressed="${S.day===iso}" aria-label="${esc(fmtDate(iso))}, ${l.length} program"><span class="dn">${i}</span>${show.map(p=>`<span class="chip ${p.status==='tamam'?'k':''}" style="--dc:var(--c${ci(p.dept)})">${esc(p.title)}</span>`).join('')}${l.length>3?`<span class="more-n">+${l.length-2}</span>`:''}</button>`;
-  }
-  const dl=all.filter(p=>p.date===S.day), und=all.filter(p=>!p.date), sel=calDept();
-  return `<div class="calwrap"><div style="min-width:0"><div class="cal"><div class="cgrid">${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(d=>`<span class="dow">${d}</span>`).join('')}${off(lead)}${cells}${off(tail)}</div></div>
+  const lead=(new Date(y,mo-1,1).getDay()+6)%7, n=new Date(y,mo,0).getDate();
+  const cells=[...Array(lead).fill(null), ...Array.from({length:n},(_,i)=>S.month+'-'+String(i+1).padStart(2,'0'))];
+  while(cells.length%7) cells.push(null);
+  let weeks=''; for(let i=0;i<cells.length;i+=7) weeks+=weekHtml(cells.slice(i,i+7), all, ci);
+  const dl=all.filter(p=>covers(p,S.day)).sort((a,b)=>(a.end||'9999').localeCompare(b.end||'9999') || (a.createdAt||0)-(b.createdAt||0));
+  const und=all.filter(p=>!p.date), sel=calDept();
+  return `<div class="calwrap"><div style="min-width:0"><div class="cal"><div class="week" style="border-top:0">${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(d=>`<span class="dow">${d}</span>`).join('')}</div>${weeks}</div>
+    <div class="legend"><span>Şerit: başlangıçtan bitişe</span><span>⚑ Deadline</span><span><i style="background:var(--warn)"></i>Son 3 gün</span><span><i style="background:var(--danger)"></i>Gecikti</span></div>
     ${und.length?`<section class="side undated"><h2>Günü belli olmayanlar</h2><p>Takvime yerleştirmek için “Düzenle”ye basıp tarih seç.</p><ol class="topics">${und.map(p=>progRow(p,true)).join('')}</ol></section>`:''}</div>
   <section class="side" aria-label="Seçili gün"><h2>${esc(fmtDate(S.day))}</h2>
     ${dl.length?`<ol class="topics">${dl.map(p=>progRow(p,true)).join('')}</ol>`:`<p>Bu güne henüz program eklenmedi.</p>`}
-    <form class="add" data-form="addCal">${inp('ct','Bu güne program ekle…','aria-label="Program başlığı"')}
-      <div class="more"><div class="two"><label class="field"><span>Departman</span><select id="f-cdept" data-draft="cdept"><option value="">Seç…</option>${gs.map(g=>`<option value="${g.id}" ${sel===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
+    <form class="add" data-form="addCal">${inp('ct','Program ekle…','aria-label="Program başlığı"')}
+      <div class="more">${dateFields('cs','ce',D('cs')||S.day,startLim())}
+      <div class="two"><label class="field"><span>Departman</span><select id="f-cdept" data-draft="cdept"><option value="">Seç…</option>${gs.map(g=>`<option value="${g.id}" ${sel===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('co','Ad Soyad')}</label></div>
-      ${ta('cx','Açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Ekle</button></div></div></form></section></div>`;
+      ${ta('cx','Açıklama (isteğe bağlı)',2)}<div class="rowend"><span class="muted" style="font-size:13px;flex:1;min-width:140px">Tek günlük işte bitişi boş bırak.</span><button class="btn pri sm">Ekle</button></div></div></form></section></div>`;
+}
+function viewDeadlines(){
+  const all=S.dls.filter(p=>!S.pdept || p.dept===S.pdept), td=todayIso(), wk=addDays(td,7);
+  const cols=[['Gecikenler',all.filter(p=>p.end<td),'Geciken iş yok.'],['Önümüzdeki 7 gün',all.filter(p=>p.end>=td&&p.end<=wk),'Bu aralıkta deadline yok.'],['Daha sonra',all.filter(p=>p.end>wk),'İleri tarihli deadline yok.']];
+  return `<p class="hint">Bitiş tarihi olan ve tamamlanmamış tüm işler, hangi ayda olursa olsun, en yakın deadline’dan başlayarak listelenir.</p>
+  <div class="dlcols">${cols.map(([t,l,e])=>`<section class="side"><h2>${t}<span class="count">${l.length}</span></h2>${l.length?`<ol class="topics">${l.map(p=>progRow(p,true)).join('')}</ol>`:`<p>${e}</p>`}</section>`).join('')}</div>`;
 }
 function viewProgram(){
   const known=new Set(['genel',...S.depts.map(d=>d.id)]);
@@ -801,21 +881,21 @@ function viewProgram(){
     .sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999') || (a.createdAt||0)-(b.createdAt||0));
   const done=S.programs.filter(p=>p.status==='tamam').length;
   const loaded=S.progMonth===S.month;
-  const head=`<div class="bar"><div class="mtitle"><h1>${esc(fmtMonth(S.month))} programı</h1>
-      <p>${loaded?(S.programs.length?`${S.programs.length} program · ${done} tamamlandı`:'Bu ay için henüz program girilmedi'):'Yükleniyor…'}</p></div>
-    <div class="mnav"><button class="btn" data-act="month" data-n="-1" aria-label="Önceki ay">←</button><button class="btn" data-act="month" data-n="0" ${S.month===todayIso().slice(0,7)?'disabled':''}>Bu ay</button><button class="btn" data-act="month" data-n="1" aria-label="Sonraki ay">→</button></div></div>
+  const head=`<div class="bar"><div class="mtitle"><h1>${S.pview==='deadline'?'Deadline’lar':esc(fmtMonth(S.month))+' programı'}</h1>
+      <p>${loaded?(S.pview==='deadline'?`${S.dls.length} açık iş`:S.programs.length?`${S.programs.length} program · ${done} tamamlandı`:'Bu ay için henüz program girilmedi'):'Yükleniyor…'}</p></div>
+    <div class="mnav" ${S.pview==='deadline'?'hidden':''}><button class="btn" data-act="month" data-n="-1" aria-label="Önceki ay">←</button><button class="btn" data-act="month" data-n="0" ${S.month===todayIso().slice(0,7)?'disabled':''}>Bu ay</button><button class="btn" data-act="month" data-n="1" aria-label="Sonraki ay">→</button></div></div>
     <div style="margin-top:12px">${panels()}</div>`;
   if(!loaded) return head+(S.progErr?`<div class="note-banner">Program yüklenemedi, yeniden deneniyor.</div>`:'');
-  const sw=`<div class="seg" role="group" aria-label="Görünüm"><button data-act="pview" data-v="takvim" aria-pressed="${S.pview==='takvim'}">Takvim</button><button data-act="pview" data-v="liste" aria-pressed="${S.pview==='liste'}">Departmanlara göre</button></div>`;
-  if(S.pview==='takvim') return head+`<div class="pbar">${sw}<select id="pdept" aria-label="Departmana göre göster"><option value="">Tüm departmanlar</option>${progGroups().map(g=>`<option value="${g.id}" ${S.pdept===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></div>`+viewCal();
+  const sw=`<div class="seg" role="group" aria-label="Görünüm"><button data-act="pview" data-v="takvim" aria-pressed="${S.pview==='takvim'}">Takvim</button><button data-act="pview" data-v="deadline" aria-pressed="${S.pview==='deadline'}">Deadline’lar${S.dls.filter(p=>p.end<todayIso()).length?` <span class="dlb late" style="padding:0 6px">${S.dls.filter(p=>p.end<todayIso()).length}</span>`:''}</button><button data-act="pview" data-v="liste" aria-pressed="${S.pview==='liste'}">Departmanlara göre</button></div>`;
+  if(S.pview!=='liste') return head+`<div class="pbar">${sw}<select id="pdept" aria-label="Departmana göre göster"><option value="">Tüm departmanlar</option>${progGroups().map(g=>`<option value="${g.id}" ${S.pdept===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></div>`+(S.pview==='deadline'?viewDeadlines():viewCal());
   return head+`<div class="pbar">${sw}</div><p class="hint">Herkes bu ay yapacaklarını kendi departmanının altına eklesin. Durumu değiştirmek için “Planlandı” etiketine tıkla.</p>
   <div class="board">${gs.map(g=>{ const l=of(g); return `<article class="dept ${g.genel?'genel':''}">
     <header><span class="dot" style="--dc:var(--c${g.ci})"></span><h3>${esc(g.name)}</h3><span class="count">${l.length} program</span></header>
     <ol class="topics">${l.map(p=>progRow(p)).join('')}</ol>
     ${g.id==='_orphan'?'':`<form class="add ${D('pt-'+g.id)?'has':''}" data-form="addProg" data-dept="${g.id}">
       ${inp('pt-'+g.id, g.genel?'Tüm ekibi ilgilendiren bir program ekle…':'Program ekle…', 'aria-label="Program başlığı"')}
-      <div class="more"><div class="two"><label class="field"><span>Tarih (isteğe bağlı)</span><input type="date" id="f-pd-${g.id}" data-draft="pd-${g.id}" value="${esc(D('pd-'+g.id))}" min="${S.month}-01" max="${monthEnd(S.month)}"></label>
-      <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('po-'+g.id,'Ad Soyad')}</label></div>
+      <div class="more">${dateFields('pd-'+g.id,'pe-'+g.id,D('pd-'+g.id),startLim())}
+      <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('po-'+g.id,'Ad Soyad')}</label>
       ${ta('px-'+g.id,'Açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Programa ekle</button></div></div></form>`}
   </article>`; }).join('')}</div>`;
 }
