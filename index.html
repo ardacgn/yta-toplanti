@@ -49,9 +49,9 @@ button,input,textarea,select{font:inherit;color:inherit}
 .brand b{font-family:var(--f-display);font-weight:750;font-size:22px;letter-spacing:-.01em}
 .brand span{font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-top:3px}
 .mpick{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-select,input[type=text],input[type=date],textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+select,input[type=text],input[type=password],input[type=date],textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
 textarea{resize:vertical;width:100%}
-input[type=text]{width:100%}
+input[type=text],input[type=password]{width:100%}
 #msel{max-width:280px}
 .me{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .me input{width:140px;padding:6px 9px}
@@ -288,7 +288,7 @@ body{position:relative;min-height:100vh;border-top:3px solid var(--accent)}
 .views button{padding:8px 0;border-radius:0;font-weight:500;border-bottom:2px solid transparent}
 .views button:hover{color:var(--ink)}
 .views button[aria-pressed=true]{background:none;box-shadow:none;color:var(--ink);border-bottom-color:var(--accent)}
-select,input[type=text],input[type=date],textarea{border-radius:8px;padding:9px 12px}
+select,input[type=text],input[type=password],input[type=date],textarea{border-radius:8px;padding:9px 12px}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:.85}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:3px solid var(--accent-soft);outline-offset:0}
 .btn{border-radius:8px;padding:9px 16px}
@@ -354,8 +354,9 @@ main>.bar:first-child{padding-top:44px}
 @media (max-width:620px){ .board{gap:40px} .board .dept.genel h3{font-size:27px} }
 .empty{padding:88px 16px}
 .foot{padding-top:20px;padding-bottom:36px;font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.foot a{color:inherit;text-underline-offset:3px}
-.foot a:hover{color:var(--accent)}
+.foot a,.foot .linkbtn{color:inherit;text-underline-offset:3px}
+.foot a:hover,.foot .linkbtn:hover{color:var(--accent)}
+.linkbtn{background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
 @media (max-width:620px){
   .ev.range{border-left-width:0;background:color-mix(in srgb, var(--dc) 55%, var(--surface))}
   .ev.range.late{background:color-mix(in srgb, var(--danger) 55%, var(--surface))}
@@ -368,7 +369,7 @@ main>.bar:first-child{padding-top:44px}
 }
 .ask{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:rgb(20 12 14 / .45)}
 .ask .panel{width:min(420px,100%);margin:0;padding:26px}
-@media (max-width:620px){ input[type=text],input[type=date],textarea,select,.board .add>input{font-size:16px} }
+@media (max-width:620px){ input[type=text],input[type=password],input[type=date],textarea,select,.board .add>input{font-size:16px} }
 @media print{ body{border-top:0} .sky,.foot{display:none!important} }
 
 /* tutanak: a sheet of paper, light in both themes on purpose */
@@ -427,10 +428,10 @@ const PST = {planlandi:'Planlandı', devam:'Devam ediyor', tamam:'Tamamlandı'};
 const PNEXT = {planlandi:'devam', devam:'tamam', tamam:'planlandi'};
 const S = {
   view: location.hash==='#program' ? 'program' : 'toplanti', month:'', programs:[], dls:[], progMonth:'', progErr:false, editProg:null, pview:'takvim', day:'', pdept:'',
-  phase:'boot', // boot | config | gate | ready | error
+  phase:'boot', // boot | config | gate | setpw | ready | error
   myName:'', depts:[], meetings:[], loadedM:false, mid:null, topics:[], notes:[], seenPhase:{},
   tab:'gundem', panel:null, drafts:{}, editTopic:null, editNote:null, confirm:null,
-  kind:'not', open:'', ask:null, showText:false, offline:false, gateErr:'', errMsg:''
+  kind:'not', open:'', ask:null, showText:false, offline:false, gateErr:'', errMsg:'', adminKey:'', hasKey:false
 };
 let sb=null, ch=null, rq=false, toastT=null;
 
@@ -483,6 +484,15 @@ function makeClient(pw){
     global:{headers: pw ? {'x-yta-key': pw} : {}, fetch:(u,o={})=>fetch(u, (!o.signal && AbortSignal.timeout) ? {...o, signal:AbortSignal.timeout(15000)} : o)}, auth:{persistSession:false, autoRefreshToken:false}
   });
 }
+async function rpc(name,args){ const {data,error}=await sb.rpc(name,args); if(error) throw error; return data||{}; }
+/* şifre değiştiyse ya da oturum geçersizse giriş ekranına dön (yazılmakta olan taslaklar durur) */
+function lock(){
+  try{ sb.removeAllChannels && sb.removeAllChannels(); }catch(e){}
+  ch=null; lsSet('yta-yk-key',''); makeClient('');
+  Object.assign(S,{phase:'gate', hasKey:false, loadedM:false, depts:[], meetings:[], topics:[], notes:[], programs:[], dls:[], ask:null, offline:false, gateErr:''});
+  sig=''; S.focus='f-gate'; sched();
+}
+async function enter(token){ lsSet('yta-yk-key',token); makeClient(token); S.hasKey=true; S.gateErr=''; ['gate','pw1','pw2'].forEach(k=>delete S.drafts[k]); await start(); }
 async function checkKey(){ const {data,error}=await sb.rpc('yta_ok'); if(error) throw error; return data===true; }
 
 let running=null, again=false, quiet=true, sig='';
@@ -495,10 +505,12 @@ function refresh(bg){
 }
 async function refreshOnce(){
   try{
-    const [d,m]=await Promise.all([
+    const [ok,d,m]=await Promise.all([
+      checkKey(),
       q(sb.from('departments').select('*').order('sort',{ascending:true})),
       q(sb.from('meetings').select('*'))
     ]);
+    if(!ok){ lock(); return; }
     S.depts=d.map(r=>({id:r.id, name:r.name, sort:r.sort}));
     S.meetings=m.map(mapM).sort((a,b)=>(b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0));
     S.loadedM=true;
@@ -546,7 +558,7 @@ const notesOf = id => S.notes.filter(n=>n.topic===id).sort((a,b)=>(a.createdAt||
 
 async function guard(fn, okMsg){
   try { await fn(); if(okMsg) toast(okMsg); await refresh(); ping(); return true; }
-  catch(e){ console.error(e); toast('Kaydedilemedi. İnternet bağlantını kontrol edip tekrar dene.'); sched(); return false; }
+  catch(e){ console.error(e); toast('Kaydedilemedi. İnternet bağlantını kontrol edip tekrar dene.'); sched(); refresh(true); return false; }
 }
 function needName(f, ds){
   if(S.myName.trim()) return false;
@@ -725,6 +737,7 @@ function progDates(sk,ek,def){
 }
 async function formAct(f, ds){
   if(f==='gate') return submitGate();
+  if(f==='setpw') return submitSetPw();
   const m=cur();
   switch(f){
     case 'setName': {
@@ -1182,11 +1195,18 @@ function viewTutanak(m){
     </div></div>
   <article class="paper" id="tutanak">${tutanakBody(m)}</article>`;
 }
+const pwInp=(k,ph,ac)=>`<input type="password" id="f-${k}" data-draft="${k}" value="${esc(D(k))}" placeholder="${ph}" aria-label="${ph}" autocomplete="${ac}" maxlength="64" style="flex:1;min-width:160px">`;
+const gateErr=()=>S.gateErr?`<p class="meta" role="alert" style="color:var(--danger)">${esc(S.gateErr)}</p>`:'';
 function gateView(){
-  return `<form novalidate class="panel gate" data-form="gate"><h2>Kurul şifresi</h2>
-    <p class="hint">Bu sayfa YTA yönetim kuruluna özel. Şifreyi bir kere gir, bu cihaz hatırlar.</p>
-    <div class="crow"><input type="password" id="f-gate" data-draft="gate" value="${esc(D('gate'))}" placeholder="Şifre" autocomplete="current-password" style="flex:1;min-width:160px"><button class="btn pri">Gir</button></div>
-    ${S.gateErr?`<p class="meta" style="color:var(--danger)">${esc(S.gateErr)}</p>`:''}</form>`;
+  return `<form novalidate class="panel gate" data-form="gate"><h2>Ekip şifresi</h2>
+    <p class="hint">Bu sayfa YTA ekibine özel. Şifreyi bir kere gir, bu cihaz hatırlar.</p>
+    <div class="crow">${pwInp('gate','Şifre','current-password')}<button class="btn pri">Gir</button></div>${gateErr()}</form>`;
+}
+function setPwView(){
+  return `<form novalidate class="panel gate" data-form="setpw"><h2>Site şifresini belirle</h2>
+    <p class="hint">Kaydettiğin anda site bu şifreyle açılır, içerideki herkesten yeni şifre istenir. En az 8 karakter olsun.</p>
+    <div class="crow">${pwInp('pw1','Yeni şifre','new-password')}</div>
+    <div class="crow" style="margin-top:8px">${pwInp('pw2','Yeni şifre (tekrar)','new-password')}<button class="btn pri">Kaydet</button></div>${gateErr()}</form>`;
 }
 function render(){
   const ae=document.activeElement; const fid=ae && ae.id; let s1=null,s2=null;
@@ -1196,6 +1216,7 @@ function render(){
   if(S.phase==='config') body=`<div class="empty"><h2>Kurulum tamamlanmadı</h2><p>index.html içindeki AYARLAR bölümünde <b>SUPABASE_URL</b> ve <b>SUPABASE_ANON_KEY</b> değerlerini kendi Supabase projeninkilerle değiştir.</p></div>`;
   else if(S.phase==='error') body=`<div class="empty"><h2>Veritabanına bağlanılamadı</h2><p>${esc(errHint(S.errMsg))}</p>${S.errMsg?`<p class="meta">Hata: <code>${esc(S.errMsg)}</code></p>`:''}</div>`;
   else if(S.phase==='gate') body=gateView();
+  else if(S.phase==='setpw') body=setPwView();
   else if(S.phase==='boot' || !S.loadedM) body=`<div class="empty"><h2>Toplantılar yükleniyor</h2><p>Gündem maddeleri, notlar ve kararlar birazdan burada görünecek.</p></div>`;
   else {
     const m=cur();
@@ -1205,7 +1226,7 @@ function render(){
       <p><button class="btn pri" data-act="panel" data-p="new">İlk toplantıyı oluştur</button></p></div>`;
     else body = off + bar(m) + `<div style="margin-top:12px">${panels()}</div>` + (S.tab==='toplanti'?viewToplanti(m):S.tab==='ozet'?viewOzet(m):S.tab==='tutanak'?viewTutanak(m):viewGundem());
   }
-  app.innerHTML = header() + `<main class="wrap">${body}</main><footer class="foot wrap"><span>Young Travellers Association · Yönetim Kurulu</span><a href="https://youngtravellers.org" target="_blank" rel="noopener">youngtravellers.org</a></footer>` + askView();
+  app.innerHTML = header() + `<main class="wrap">${body}</main><footer class="foot wrap"><span>Young Travellers Association · Yönetim Kurulu</span><a href="https://youngtravellers.org" target="_blank" rel="noopener">youngtravellers.org</a>${S.hasKey && S.phase==='ready' ? '<button class="linkbtn" data-act="logout">Bu cihazdan çık</button>' : ''}</footer>` + askView();
   if(fid){ const el=document.getElementById(fid); if(el){ el.focus({preventScroll:true}); try{ if(s1!=null) el.setSelectionRange(s1,s2); }catch(e){} } }
   if(S.focus){ const el=document.getElementById(S.focus); S.focus=''; if(el) el.focus({preventScroll:true}); }
   window.scrollTo(0,sy);
@@ -1252,7 +1273,7 @@ app.addEventListener('change', e=>{
     if(name && S.depts.some(d=>d.id===id && d.name!==name)) guard(()=>q(sb.from('departments').update({name}).eq('id', id)), 'Departman adı güncellendi');
   }
 });
-window.addEventListener('hashchange', ()=>{ if(location.hash==='#program'){ setView('program', true); return; } if(/^#m-/.test(location.hash)) setView('toplanti', true); const h=(location.hash||'').replace(/^#m-/,''); if(h && S.meetings.some(m=>m.id===h)) selectMeeting(h, true); });
+window.addEventListener('hashchange', ()=>{ if(/^#sifre=/.test(location.hash)){ location.reload(); return; } if(S.phase!=='ready') return; if(location.hash==='#program'){ setView('program', true); return; } if(/^#m-/.test(location.hash)) setView('toplanti', true); const h=(location.hash||'').replace(/^#m-/,''); if(h && S.meetings.some(m=>m.id===h)) selectMeeting(h, true); });
 setInterval(()=>{ const m=cur(); if(!m) return; document.querySelectorAll('[data-clock]').forEach(el=>el.textContent=clockText(m)); }, 20000);
 setInterval(()=>{ if(document.visibilityState==='visible') refresh(true); }, 10000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') refresh(true); });
@@ -1269,13 +1290,24 @@ function errHint(msg){
   if(/Failed to fetch|NetworkError|Load failed|ERR_NAME|fetch/i.test(msg)) return 'Supabase adresine ulaşılamadı. SUPABASE_URL değerinin https://PROJEKODU.supabase.co biçiminde olduğunu, sonunda / ya da /rest/v1 olmadığını kontrol et. Proje duraklatıldıysa Supabase panelinden “Restore” de.';
   return 'Supabase adresini, anahtarını ve kurulum.sql dosyasının çalıştırıldığını kontrol et.';
 }
+const pwFail=e=>{ console.error(e); S.gateErr='Bağlantı kurulamadı, tekrar dene.'; sched(); };
 async function submitGate(){
-  const pw=D('gate').trim(); if(!pw) return;
-  makeClient(pw);
+  const pw=D('gate').trim().normalize('NFC'); if(!pw) return;
   try{
-    if(await checkKey()){ lsSet('yta-yk-key', pw); S.gateErr=''; await start(); }
-    else { S.gateErr='Şifre yanlış.'; sched(); }
-  }catch(e){ setErr(e); sched(); }
+    const d=await rpc('yta_login',{pw});
+    if(d.token) return await enter(d.token);
+    S.gateErr = d.error==='wait' ? 'Çok fazla yanlış deneme oldu, 10 dakika sonra tekrar dene.' : 'Şifre yanlış.'; S.focus='f-gate'; sched();
+  }catch(e){ pwFail(e); }
+}
+async function submitSetPw(){
+  const a=D('pw1').trim().normalize('NFC'), b=D('pw2').trim().normalize('NFC');
+  if(a.length<8){ S.gateErr='Şifre en az 8 karakter olmalı.'; S.focus='f-pw1'; return sched(); }
+  if(a!==b){ S.gateErr='İki şifre aynı değil.'; S.focus='f-pw2'; return sched(); }
+  try{
+    const d=await rpc('yta_set_password',{admin_key:S.adminKey, new_pw:a});
+    if(d.token){ S.adminKey=''; try{ history.replaceState(null,'',location.pathname); }catch(e){} await enter(d.token); toast('Şifre kaydedildi. Site artık bu şifreyle açılıyor.'); return; }
+    S.gateErr = d.error==='length' ? 'Şifre çok uzun ya da çok kısa.' : 'Bu bağlantı geçerli değil.'; sched();
+  }catch(e){ pwFail(e); }
 }
 async function start(){
   S.phase='ready';
@@ -1290,10 +1322,11 @@ S.myName = lsGet('yta-yk-name') || '';
 render();
 if(!window.supabase){ setErr(new Error('Supabase kütüphanesi yüklenemedi (internet bağlantısı?)')); render(); return; }
 if(SUPABASE_URL.includes('PROJE-KODUN') || SUPABASE_ANON_KEY.includes('BURAYA')){ S.phase='config'; render(); return; }
-makeClient(lsGet('yta-yk-key') || '');
+makeClient(lsGet('yta-yk-key') || ''); S.hasKey=!!lsGet('yta-yk-key');
+if(/^#sifre=/.test(location.hash)){ S.adminKey=location.hash.slice(7); S.phase='setpw'; S.focus='f-pw1'; render(); return; }
 try{
   if(await checkKey()) await start();
-  else { S.phase='gate'; render(); }
+  else { S.phase='gate'; S.focus='f-gate'; render(); }
 }catch(e){ setErr(e); render(); }
 })();
 
