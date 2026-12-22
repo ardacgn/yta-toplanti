@@ -189,6 +189,18 @@ main{padding-block:16px 64px}
 .sp.k{background:var(--accent-soft);color:var(--accent)} .sp.e{background:var(--warn-soft);color:var(--warn)} .sp.b{background:var(--sunk);color:var(--muted)}
 .copybox{width:100%;min-height:220px;font-family:var(--f-mono);font-size:12px}
 
+/* monthly program */
+.views{display:flex;gap:4px;background:var(--sunk);padding:4px;border-radius:10px}
+.views button{border:0;background:transparent;padding:6px 12px;border-radius:7px;cursor:pointer;font-weight:500;color:var(--muted);white-space:nowrap}
+.views button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.mnav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pday{font-family:var(--f-mono);font-size:12px;color:var(--muted);padding-top:2px;min-width:3.6em}
+.pstat{border:0;cursor:pointer;margin-top:6px}
+.sp.p{background:var(--sunk);color:var(--muted)}
+.topic.done .t-title{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two>*{width:100%}
+
 /* departments panel */
 .dlist{display:grid;gap:6px;margin-bottom:10px}
 .drow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
@@ -253,7 +265,10 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const app = document.getElementById('app');
 const KIND = {not:'Not', karar:'Karar', gorev:'Görev'};
 const STL = {konusuldu:'Konuşuldu', ertelendi:'Ertelendi', bekliyor:'Konuşulmadı'};
+const PST = {planlandi:'Planlandı', devam:'Devam ediyor', tamam:'Tamamlandı'};
+const PNEXT = {planlandi:'devam', devam:'tamam', tamam:'planlandi'};
 const S = {
+  view: location.hash==='#program' ? 'program' : 'toplanti', month:'', programs:[], progMonth:'', progErr:false, editProg:null,
   phase:'boot', // boot | config | gate | ready | error
   myName:'', depts:[], meetings:[], loadedM:false, mid:null, topics:[], notes:[], seenPhase:{},
   tab:'gundem', panel:null, drafts:{}, editTopic:null, editNote:null, confirm:null,
@@ -270,6 +285,11 @@ const fmtDate = iso => { if(!iso) return ''; const d=new Date(iso+'T12:00:00'); 
 const fmtShort = iso => { if(!iso) return ''; const d=new Date(iso+'T12:00:00'); return isNaN(d)? iso : d.toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}); };
 const fmtTime = ts => ts ? new Date(Number(ts)).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}) : '';
 const dur = ms => { const m=Math.max(0,Math.round(ms/60000)); const h=Math.floor(m/60); return h? `${h} sa ${m%60} dk` : `${m} dk`; };
+const monthShift = (ym,n) => { const [y,mo]=ym.split('-').map(Number); const d=new Date(y,mo-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+const fmtMonth = ym => { const [y,mo]=ym.split('-').map(Number); return new Date(y,mo-1,1).toLocaleDateString('tr-TR',{month:'long',year:'numeric'}); };
+const fmtDay = iso => new Date(iso+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'short'});
+const monthEnd = ym => { const [y,mo]=ym.split('-').map(Number); return ym+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0'); };
+S.month = todayIso().slice(0,7);
 const D = k => S.drafts[k] ?? '';
 const who = x => x.byLabel || 'Biri';
 const cur = () => S.meetings.find(m => m.id === S.mid) || null;
@@ -282,6 +302,7 @@ function toast(msg){ S.toast=msg; sched(); clearTimeout(toastT); toastT=setTimeo
 const mapM = r => ({id:r.id, title:r.title, date:r.meeting_date, phase:r.phase, current:r.current_item, startedAt:r.started_at, endedAt:r.ended_at, createdAt:r.created_at, attendees:r.attendees||'', recorder:r.recorder||'', chair:r.chair||''});
 const mapT = r => ({id:r.id, dept:r.dept, title:r.title, detail:r.detail, byLabel:r.by_label, createdAt:r.created_at, status:r.status, carriedFrom:r.carried_from, carriedDate:r.carried_date});
 const mapN = r => ({id:r.id, topic:r.topic, kind:r.kind, text:r.body, owner:r.owner, byLabel:r.by_label, createdAt:r.created_at});
+const mapP = r => ({id:r.id, dept:r.dept, title:r.title, detail:r.detail||'', date:r.plan_date||'', owner:r.owner||'', status:r.status||'planlandi', byLabel:r.by_label, createdAt:r.created_at});
 async function q(p){ const {data,error}=await p; if(error) throw error; return data; }
 function makeClient(pw){
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -312,8 +333,15 @@ async function refresh(){
       ]);
       if(mid===S.mid){ S.topics=t.map(mapT); S.notes=n.map(mapN); }
     } else { S.topics=[]; S.notes=[]; }
+    if(S.view==='program'){
+      const mo=S.month;
+      try{
+        const p=await q(sb.from('programs').select('*').eq('month',mo));
+        if(mo===S.month){ S.programs=p.map(mapP); S.progMonth=mo; S.progErr=false; }
+      }catch(e){ console.error(e); if(mo===S.month) S.progErr=true; }
+    }
     S.offline=false;
-    const ns=JSON.stringify([S.depts,S.meetings,S.topics,S.notes,S.mid,S.tab]);
+    const ns=JSON.stringify([S.view,S.month,S.programs,S.progMonth,S.progErr,S.depts,S.meetings,S.topics,S.notes,S.mid,S.tab]);
     if(ns!==sig){ sig=ns; sched(); }
   } catch(e){ if(!S.offline){ S.offline=true; sched(); } }
   finally { refreshing=false; if(again){ again=false; refresh(); } }
@@ -351,7 +379,7 @@ function selectMeeting(mid, fromHash, inRefresh){
   S.mid=mid; const m=cur();
   S.tab=tabFor(m && m.phase); S.seenPhase[mid]=m && m.phase; S.panel=null;
   S.topics=[]; S.notes=[]; S.editTopic=null; S.editNote=null; S.confirm=null; S.showText=false;
-  if(!fromHash && location.hash!=='#m-'+mid){ try{ history.replaceState(null,'','#m-'+mid); }catch(e){} }
+  if(!fromHash && S.view!=='program' && location.hash!=='#m-'+mid){ try{ history.replaceState(null,'','#m-'+mid); }catch(e){} }
   sched();
   if(!inRefresh) refresh();
 }
@@ -367,6 +395,14 @@ function pickMeeting(){
   S.mid=null;
   if(pick) selectMeeting(pick.id, true, true);
 }
+
+function setView(v, fromHash){
+  if(S.view===v) return;
+  S.view=v; S.panel=null; S.confirm=null; S.editProg=null; S.editTopic=null; S.editNote=null;
+  if(!fromHash){ try{ history.replaceState(null,'', v==='program' ? '#program' : S.mid ? '#m-'+S.mid : location.pathname); }catch(e){} }
+  sched(); refresh();
+}
+function setMonth(ym){ S.month=ym; S.programs=[]; S.progMonth=''; Object.keys(S.drafts).forEach(k=>{ if(k.startsWith('pd-')) S.drafts[k]=''; }); S.progErr=false; S.editProg=null; S.confirm=null; sched(); refresh(); }
 
 /* ---------- actions ---------- */
 const updM = (id, patch) => q(sb.from('meetings').update(patch).eq('id', id));
@@ -384,6 +420,15 @@ async function act(a, ds){
       if(S.panel==='edit' && m){ S.drafts['em-title']=m.title||''; S.drafts['em-date']=m.date||''; }
       if(S.panel==='new'){ S.drafts['nm-title']=S.drafts['nm-title']||'Yönetim Kurulu Toplantısı'; S.drafts['nm-date']=S.drafts['nm-date']||todayIso(); }
       break;
+    case 'view': setView(ds.v); break;
+    case 'month': setMonth(ds.n==='0' ? todayIso().slice(0,7) : monthShift(S.month, Number(ds.n))); break;
+    case 'progStatus': { const p=S.programs.find(x=>x.id===ds.id); if(!p) break;
+      await guard(()=>q(sb.from('programs').update({status:PNEXT[p.status]}).eq('id', p.id))); break; }
+    case 'editProg': { const p=S.programs.find(x=>x.id===ds.id); if(!p) break;
+      S.editProg=p.id; S.drafts['ept']=p.title; S.drafts['epx']=p.detail; S.drafts['epd']=p.date; S.drafts['epo']=p.owner; break; }
+    case 'delProg':
+      if(S.confirm!=='p:'+ds.id){ S.confirm='p:'+ds.id; break; }
+      S.confirm=null; await guard(()=>q(sb.from('programs').delete().eq('id', ds.id)), 'Program silindi'); break;
     case 'start': {
       const f=flat(groups());
       const first=(f.find(t=>(t.status||'bekliyor')==='bekliyor')||f[0]||{id:'_diger'}).id;
@@ -413,7 +458,7 @@ async function act(a, ds){
     case 'editTopic': {
       const t=S.topics.find(x=>x.id===ds.id); if(!t) break;
       S.editTopic=t.id; S.drafts['et-'+t.id]=t.title||''; S.drafts['ed-'+t.id]=t.detail||''; break; }
-    case 'cancelEdit': S.editTopic=null; S.editNote=null; break;
+    case 'cancelEdit': S.editTopic=null; S.editNote=null; S.editProg=null; break;
     case 'delTopic':
       if(S.confirm!=='t:'+ds.id){ S.confirm='t:'+ds.id; break; }
       S.confirm=null;
@@ -482,6 +527,18 @@ async function formAct(f, ds){
   if(f==='gate') return submitGate();
   const m=cur();
   switch(f){
+    case 'addProg': {
+      const k=ds.dept; const title=D('pt-'+k).trim(); if(!title) return;
+      if(needName()) return;
+      const ok=await guard(()=>q(sb.from('programs').insert({
+        month:S.month, dept:k, title, detail:D('px-'+k).trim(), plan_date:D('pd-'+k)||null, owner:D('po-'+k).trim()||null,
+        by_label:S.myName.trim(), created_at:Date.now()})), 'Programa eklendi');
+      if(ok) ['pt-','px-','pd-','po-'].forEach(x=>{ S.drafts[x+k]=''; });
+      break; }
+    case 'saveProg': {
+      const title=D('ept').trim(); if(!title) return;
+      if(await guard(()=>q(sb.from('programs').update({title, detail:D('epx').trim(), plan_date:D('epd')||null, owner:D('epo').trim()||null}).eq('id', ds.id)))) S.editProg=null;
+      break; }
     case 'addTopic': {
       const k=ds.dept; const title=D('tt-'+k).trim(); if(!title) return;
       if(needName()) return;
@@ -569,9 +626,10 @@ function header(){
   const opts=S.meetings.map(m=>`<option value="${m.id}" ${m.id===S.mid?'selected':''}>${esc(fmtShort(m.date))} · ${esc(m.title||'Toplantı')}${m.phase==='bitti'?' ✓':''}</option>`).join('');
   return `<header class="top"><div class="wrap">
     <div class="brand"><b>YTA</b><span>Yönetim Kurulu Toplantıları</span></div>
-    ${ready?`<div class="mpick">
-      ${S.meetings.length?`<select id="msel" aria-label="Toplantı seç">${opts}</select>`:''}
-      <button class="btn" data-act="panel" data-p="new"><span class="ico">+</span> Yeni toplantı</button>
+    ${ready?`<div class="views" role="group" aria-label="Bölüm"><button data-act="view" data-v="toplanti" aria-pressed="${S.view==='toplanti'}">Toplantılar</button><button data-act="view" data-v="program" aria-pressed="${S.view==='program'}">Aylık program</button></div>
+    <div class="mpick">
+      ${S.view==='program'?'':`${S.meetings.length?`<select id="msel" aria-label="Toplantı seç">${opts}</select>`:''}
+      <button class="btn" data-act="panel" data-p="new"><span class="ico">+</span> Yeni toplantı</button>`}
       <button class="btn ghost" data-act="panel" data-p="depts">Departmanlar</button>
     </div>
     <label class="me" for="myname">Adın <input id="myname" type="text" value="${esc(S.myName)}" placeholder="Ad Soyad" autocomplete="name"></label>`:''}
@@ -648,6 +706,46 @@ function viewGundem(){
       ${inp('tt-'+g.id, g.genel?'Genel bir konu ekle…':'Konu ekle…', 'aria-label="Konu başlığı"')}
       <div class="more">${ta('td-'+g.id,'Kısa açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Gündeme ekle</button></div></div></form>`}
   </article>`).join('')}</div>`;
+}
+function progFields(t,x,d,o){
+  return `${inp(t,'Ne planlanıyor?','aria-label="Program başlığı"')}
+    <div class="two"><label class="field"><span>Tarih (isteğe bağlı)</span><input type="date" id="f-${t}-date" data-draft="${d}" value="${esc(D(d))}" min="${S.month}-01" max="${monthEnd(S.month)}"></label>
+    <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp(o,'Ad Soyad')}</label></div>
+    ${ta(x,'Açıklama (isteğe bağlı)',2)}`;
+}
+function progRow(p){
+  if(S.editProg===p.id) return `<li class="topic" style="grid-template-columns:1fr"><form class="editbox" data-form="saveProg" data-id="${p.id}">${progFields('ept','epx','epd','epo')}
+    <div class="rowend" style="margin:0"><button type="button" class="btn ghost sm" data-act="cancelEdit">Vazgeç</button><button class="btn pri sm">Kaydet</button></div></form></li>`;
+  const c=p.status==='tamam'?'k':p.status==='devam'?'e':'p';
+  return `<li class="topic ${p.status==='tamam'?'done':''}"><span class="pday">${p.date?esc(fmtDay(p.date)):'—'}</span><div style="min-width:0">
+    <p class="t-title">${esc(p.title)}</p>${p.detail?`<p class="t-detail">${esc(p.detail)}</p>`:''}
+    <p class="meta">${p.owner?`Sorumlu: <b>${esc(p.owner)}</b> · `:''}Ekleyen: ${esc(who(p))}</p>
+    <button class="sp pstat ${c}" data-act="progStatus" data-id="${p.id}" title="Durumu değiştirmek için tıkla">${PST[p.status]}</button></div>
+    <div class="racts"><button class="btn ghost sm" data-act="editProg" data-id="${p.id}">Düzenle</button><button class="btn ghost sm danger" data-act="delProg" data-id="${p.id}" aria-label="Sil">${S.confirm==='p:'+p.id?'Sil?':'×'}</button></div></li>`;
+}
+function viewProgram(){
+  const known=new Set(['genel',...S.depts.map(d=>d.id)]);
+  const gs=[{id:'genel',name:'Genel',ci:0,genel:true}, ...S.depts.map((d,i)=>({id:d.id,name:d.name,ci:(i%8)+1}))];
+  if(S.programs.some(p=>!known.has(p.dept))) gs.push({id:'_orphan',name:'Kaldırılmış departman',ci:0});
+  const of=g=>S.programs.filter(p=>g.id==='_orphan'?!known.has(p.dept):p.dept===g.id)
+    .sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999') || (a.createdAt||0)-(b.createdAt||0));
+  const done=S.programs.filter(p=>p.status==='tamam').length;
+  const loaded=S.progMonth===S.month;
+  const head=`<div class="bar"><div class="mtitle"><h1>${esc(fmtMonth(S.month))} programı</h1>
+      <p>${loaded?(S.programs.length?`${S.programs.length} program · ${done} tamamlandı`:'Bu ay için henüz program girilmedi'):'Yükleniyor…'}</p></div>
+    <div class="mnav"><button class="btn" data-act="month" data-n="-1" aria-label="Önceki ay">←</button><button class="btn" data-act="month" data-n="0" ${S.month===todayIso().slice(0,7)?'disabled':''}>Bu ay</button><button class="btn" data-act="month" data-n="1" aria-label="Sonraki ay">→</button></div></div>
+    <div style="margin-top:12px">${panels()}</div>`;
+  if(!loaded) return head+(S.progErr?`<div class="note-banner">Program yüklenemedi, yeniden deneniyor.</div>`:'');
+  return head+`<p class="hint">Herkes bu ay yapacaklarını kendi departmanının altına eklesin. Durumu değiştirmek için “Planlandı” etiketine tıkla.</p>
+  <div class="board">${gs.map(g=>{ const l=of(g); return `<article class="dept ${g.genel?'genel':''}">
+    <header><span class="dot" style="--dc:var(--c${g.ci})"></span><h3>${esc(g.name)}</h3><span class="count">${l.length} program</span></header>
+    <ol class="topics">${l.map(progRow).join('')}</ol>
+    ${g.id==='_orphan'?'':`<form class="add ${D('pt-'+g.id)?'has':''}" data-form="addProg" data-dept="${g.id}">
+      ${inp('pt-'+g.id, g.genel?'Tüm ekibi ilgilendiren bir program ekle…':'Program ekle…', 'aria-label="Program başlığı"')}
+      <div class="more"><div class="two"><label class="field"><span>Tarih (isteğe bağlı)</span><input type="date" id="f-pd-${g.id}" data-draft="pd-${g.id}" value="${esc(D('pd-'+g.id))}" min="${S.month}-01" max="${monthEnd(S.month)}"></label>
+      <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('po-'+g.id,'Ad Soyad')}</label></div>
+      ${ta('px-'+g.id,'Açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Programa ekle</button></div></div></form>`}
+  </article>`; }).join('')}</div>`;
 }
 function noteItem(n){
   if(S.editNote===n.id) return `<li class="nt"><span class="kb ${n.kind}">${KIND[n.kind]||'Not'}</span><form class="editbox" data-form="saveNote" data-id="${n.id}">${ta('en-'+n.id,'Not',2,'data-enter')}
@@ -808,7 +906,8 @@ function render(){
   else {
     const m=cur();
     const off = S.offline ? `<div class="note-banner" style="margin-top:16px">Bağlantı koptu, yeniden deneniyor. Bu sırada eklediklerin kaydedilmeyebilir.</div>` : '';
-    if(!m) body = off + `<div style="margin-top:16px">${panels()}</div><div class="empty"><h2>Henüz toplantı yok</h2><p>İlk yönetim kurulu toplantısını oluştur, linki ekibe gönder; herkes kendi departmanının konularını eklesin.</p>
+    if(S.view==='program') body = off + viewProgram();
+    else if(!m) body = off + `<div style="margin-top:16px">${panels()}</div><div class="empty"><h2>Henüz toplantı yok</h2><p>İlk yönetim kurulu toplantısını oluştur, linki ekibe gönder; herkes kendi departmanının konularını eklesin.</p>
       <p><button class="btn pri" data-act="panel" data-p="new">İlk toplantıyı oluştur</button></p></div>`;
     else body = off + bar(m) + `<div style="margin-top:12px">${panels()}</div>` + (S.tab==='toplanti'?viewToplanti(m):S.tab==='ozet'?viewOzet(m):S.tab==='tutanak'?viewTutanak(m):viewGundem());
   }
@@ -845,7 +944,7 @@ app.addEventListener('change', e=>{
     if(name && S.depts.some(d=>d.id===id && d.name!==name)) guard(()=>q(sb.from('departments').update({name}).eq('id', id)), 'Departman adı güncellendi');
   }
 });
-window.addEventListener('hashchange', ()=>{ const h=(location.hash||'').replace(/^#m-/,''); if(h && S.meetings.some(m=>m.id===h)) selectMeeting(h, true); });
+window.addEventListener('hashchange', ()=>{ if(location.hash==='#program'){ setView('program', true); return; } if(/^#m-/.test(location.hash)) setView('toplanti', true); const h=(location.hash||'').replace(/^#m-/,''); if(h && S.meetings.some(m=>m.id===h)) selectMeeting(h, true); });
 setInterval(()=>{ const m=cur(); if(!m) return; document.querySelectorAll('[data-clock]').forEach(el=>el.textContent=clockText(m)); }, 20000);
 setInterval(()=>{ if(document.visibilityState==='visible') refresh(); }, 10000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') refresh(); });
