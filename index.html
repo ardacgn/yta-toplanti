@@ -118,7 +118,7 @@ main{padding-block:16px 64px}
 .topic:hover .racts,.racts:focus-within{opacity:1}
 .add{padding:10px 14px 14px;display:grid;gap:8px;border-top:1px solid var(--line);margin-top:auto}
 .add .more{display:none;gap:8px}
-.add:focus-within .more,.add.has .more{display:grid}
+.add.has .more{display:grid}
 .add .more .rowend{margin:0}
 .editbox{display:grid;gap:8px}
 
@@ -366,6 +366,9 @@ main>.bar:first-child{padding-top:44px}
   .tabs button{flex:0 0 auto;padding:10px 2px 12px}
   .sky{opacity:.55}
 }
+.ask{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:rgb(20 12 14 / .45)}
+.ask .panel{width:min(420px,100%);margin:0;padding:26px}
+@media (max-width:620px){ input[type=text],input[type=date],textarea,select,.board .add>input{font-size:16px} }
 @media print{ body{border-top:0} .sky,.foot{display:none!important} }
 
 /* tutanak: a sheet of paper, light in both themes on purpose */
@@ -427,7 +430,7 @@ const S = {
   phase:'boot', // boot | config | gate | ready | error
   myName:'', depts:[], meetings:[], loadedM:false, mid:null, topics:[], notes:[], seenPhase:{},
   tab:'gundem', panel:null, drafts:{}, editTopic:null, editNote:null, confirm:null,
-  kind:'not', toast:'', showText:false, offline:false, gateErr:'', errMsg:''
+  kind:'not', open:'', ask:null, showText:false, offline:false, gateErr:'', errMsg:''
 };
 let sb=null, ch=null, rq=false, toastT=null;
 
@@ -463,7 +466,11 @@ const cur = () => S.meetings.find(m => m.id === S.mid) || null;
 const tabFor = ph => ph==='toplanti' ? 'toplanti' : ph==='bitti' ? 'tutanak' : 'gundem';
 const stCls = s => s==='konusuldu'?'k':s==='ertelendi'?'e':'b';
 
-function toast(msg){ S.toast=msg; sched(); clearTimeout(toastT); toastT=setTimeout(()=>{S.toast=''; sched();},2600); }
+function toast(msg){
+  let el=document.getElementById('toast');
+  if(!el){ el=document.createElement('div'); el.id='toast'; el.className='toast'; el.setAttribute('role','status'); document.body.appendChild(el); }
+  el.textContent=msg; el.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>{ el.hidden=true; },3600);
+}
 
 /* ---------- Supabase ---------- */
 const mapM = r => ({id:r.id, title:r.title, date:r.meeting_date, phase:r.phase, current:r.current_item, startedAt:r.started_at, endedAt:r.ended_at, createdAt:r.created_at, attendees:r.attendees||'', recorder:r.recorder||'', chair:r.chair||''});
@@ -473,16 +480,20 @@ const mapP = r => ({id:r.id, dept:r.dept, title:r.title, detail:r.detail||'', da
 async function q(p){ const {data,error}=await p; if(error) throw error; return data; }
 function makeClient(pw){
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    global:{headers: pw ? {'x-yta-key': pw} : {}}, auth:{persistSession:false, autoRefreshToken:false}
+    global:{headers: pw ? {'x-yta-key': pw} : {}, fetch:(u,o={})=>fetch(u, (!o.signal && AbortSignal.timeout) ? {...o, signal:AbortSignal.timeout(15000)} : o)}, auth:{persistSession:false, autoRefreshToken:false}
   });
 }
 async function checkKey(){ const {data,error}=await sb.rpc('yta_ok'); if(error) throw error; return data===true; }
 
-let refreshing=false, again=false, sig='';
-async function refresh(){
-  if(!sb || S.phase!=='ready') return;
-  if(refreshing){ again=true; return; }
-  refreshing=true;
+let running=null, again=false, quiet=true, sig='';
+function refresh(bg){
+  if(!sb || S.phase!=='ready') return Promise.resolve();
+  if(!bg) quiet=false;
+  if(running){ again=true; return running; }
+  running=(async()=>{ do{ again=false; await refreshOnce(); }while(again); })().finally(()=>{ running=null; quiet=true; });
+  return running;
+}
+async function refreshOnce(){
   try{
     const [d,m]=await Promise.all([
       q(sb.from('departments').select('*').order('sort',{ascending:true})),
@@ -510,11 +521,10 @@ async function refresh(){
         if(mo===S.month){ S.programs=p.map(mapP); S.dls=dl.map(mapP); S.progMonth=mo; S.progErr=false; }
       }catch(e){ console.error(e); if(mo===S.month) S.progErr=true; }
     }
-    S.offline=false;
+    if(S.offline){ S.offline=false; sig=''; }
     const ns=JSON.stringify([S.view,S.month,S.programs,S.dls,S.progMonth,S.progErr,S.depts,S.meetings,S.topics,S.notes,S.mid,S.tab]);
-    if(ns!==sig){ sig=ns; sched(); }
-  } catch(e){ if(!S.offline){ S.offline=true; sched(); } }
-  finally { refreshing=false; if(again){ again=false; refresh(); } }
+    if(ns!==sig){ sig=ns; quiet ? schedBg() : sched(); }
+  } catch(e){ console.error(e); if(!S.offline){ S.offline=true; sig=''; quiet ? schedBg() : sched(); } }
 }
 function ping(){ try{ ch && ch.send({type:'broadcast', event:'chg', payload:{t:Date.now()}}); }catch(e){} }
 
@@ -538,11 +548,20 @@ async function guard(fn, okMsg){
   try { await fn(); if(okMsg) toast(okMsg); await refresh(); ping(); return true; }
   catch(e){ console.error(e); toast('Kaydedilemedi. İnternet bağlantını kontrol edip tekrar dene.'); sched(); return false; }
 }
-function needName(){
+function needName(f, ds){
   if(S.myName.trim()) return false;
-  toast('Önce sağ üstteki “Adın” alanına adını yaz.');
-  const el=document.getElementById('myname'); if(el) el.focus();
+  S.ask={f, ds:{...ds}}; S.drafts['ask-name']=''; S.focus='f-ask-name'; sched();
   return true;
+}
+function needText(v, id){
+  if(v) return false;
+  toast('Önce ne yapılacağını yaz.'); const el=document.getElementById('f-'+id); if(el) el.focus();
+  return true;
+}
+function askView(){
+  return S.ask ? `<div class="ask"><form novalidate class="panel" data-form="setName" role="dialog" aria-modal="true" aria-label="Adını yaz"><h2>Adın nedir?</h2>
+    <p class="hint">Eklediklerinin yanında görünür. Bu cihazda bir kez yazman yeterli.</p>${inp('ask-name','Ad Soyad','autocomplete="name"')}
+    <div class="rowend"><button type="button" class="btn ghost" data-act="askCancel">Vazgeç</button><button class="btn pri">Kaydet ve ekle</button></div></form></div>` : '';
 }
 function selectMeeting(mid, fromHash, inRefresh){
   if(!mid || mid===S.mid) return;
@@ -590,6 +609,7 @@ async function act(a, ds){
       if(S.panel==='edit' && m){ S.drafts['em-title']=m.title||''; S.drafts['em-date']=m.date||''; }
       if(S.panel==='new'){ S.drafts['nm-title']=S.drafts['nm-title']||'Yönetim Kurulu Toplantısı'; S.drafts['nm-date']=S.drafts['nm-date']||todayIso(); }
       break;
+    case 'askCancel': S.ask=null; break;
     case 'view': setView(ds.v); break;
     case 'month': setMonth(ds.n==='0' ? todayIso().slice(0,7) : monthShift(S.month, Number(ds.n))); break;
     case 'pview': S.pview=ds.v; S.editProg=null; S.confirm=null; break;
@@ -695,6 +715,8 @@ async function act(a, ds){
   }
   sched();
 }
+const defDay = () => S.month===todayIso().slice(0,7) ? todayIso() : S.month+'-01';
+const addedMsg = dt => dt.end_date ? `Eklendi: takvimde ${fmtDay(dt.plan_date)} – ${fmtDay(dt.end_date)}, Deadline’lar’da da görünüyor` : `Eklendi: takvimde ${fmtDay(dt.plan_date)}`;
 function progDates(sk,ek,def){
   let a=D(sk)||def||'', b=D(ek);
   if(b && !a) a=b;
@@ -705,23 +727,30 @@ async function formAct(f, ds){
   if(f==='gate') return submitGate();
   const m=cur();
   switch(f){
+    case 'setName': {
+      const v=D('ask-name').trim(); if(!v){ const el=document.getElementById('f-ask-name'); if(el) el.focus(); return; }
+      S.myName=v; lsSet('yta-yk-name', v); const a=S.ask; S.ask=null; sched();
+      if(a) await formAct(a.f, a.ds);
+      return; }
     case 'addProg': {
-      const k=ds.dept; const title=D('pt-'+k).trim(); if(!title) return;
-      if(needName()) return;
-      const dt=progDates('pd-'+k,'pe-'+k); if(!dt) return;
+      const k=ds.dept; const title=D('pt-'+k).trim(); if(needText(title,'pt-'+k)) return;
+      if(needName(f,ds)) return;
+      const dt=progDates('pd-'+k,'pe-'+k,defDay()); if(!dt) return;
       const ok=await guard(()=>q(sb.from('programs').insert({
-        month:dt.plan_date?dt.plan_date.slice(0,7):S.month, dept:k, title, detail:D('px-'+k).trim(), ...dt, owner:D('po-'+k).trim()||null,
-        by_label:S.myName.trim(), created_at:Date.now()})), 'Programa eklendi');
+        month:dt.plan_date.slice(0,7), dept:k, title, detail:D('px-'+k).trim(), ...dt, owner:D('po-'+k).trim()||null,
+        by_label:S.myName.trim(), created_at:Date.now()})), addedMsg(dt));
       if(ok) ['pt-','px-','pd-','pe-','po-'].forEach(x=>{ S.drafts[x+k]=''; });
+      if(ok && dt.plan_date.slice(0,7)!==S.month) setMonth(dt.plan_date.slice(0,7));
+      if(ok) S.day=dt.plan_date;
       break; }
     case 'addCal': {
-      const title=D('ct').trim(); if(!title) return;
+      const title=D('ct').trim(); if(needText(title,'ct')) return;
       const dept=calDept(); if(!dept){ toast('Önce departmanını seç.'); const el=document.getElementById('f-cdept'); if(el) el.focus(); return; }
-      if(needName()) return;
+      if(needName(f,ds)) return;
       const dt=progDates('cs','ce',S.day); if(!dt) return;
       const ok=await guard(()=>q(sb.from('programs').insert({
         month:dt.plan_date.slice(0,7), dept, title, detail:D('cx').trim(), ...dt, owner:D('co').trim()||null,
-        by_label:S.myName.trim(), created_at:Date.now()})), 'Programa eklendi');
+        by_label:S.myName.trim(), created_at:Date.now()})), addedMsg(dt));
       if(ok){ lsSet('yta-yk-dept', dept); S.drafts.cdept=dept; ['ct','cx','co','ce'].forEach(x=>{ S.drafts[x]=''; });
         if(dt.plan_date.slice(0,7)!==S.month) setMonth(dt.plan_date.slice(0,7));
         S.day=dt.plan_date; S.drafts.cs=dt.plan_date;
@@ -735,8 +764,8 @@ async function formAct(f, ds){
         if(S.pview==='takvim' && dt.plan_date && (!old || old.date!==dt.plan_date)){ if(dt.plan_date.slice(0,7)!==S.month) setMonth(dt.plan_date.slice(0,7)); S.day=dt.plan_date; S.drafts.cs=dt.plan_date; } }
       break; }
     case 'addTopic': {
-      const k=ds.dept; const title=D('tt-'+k).trim(); if(!title) return;
-      if(needName()) return;
+      const k=ds.dept; const title=D('tt-'+k).trim(); if(needText(title,'tt-'+k)) return;
+      if(needName(f,ds)) return;
       const ok=await guard(()=>q(sb.from('topics').insert({
         meeting_id:m.id, dept:k, title, detail:D('td-'+k).trim(), by_label:S.myName.trim(), created_at:Date.now(), status:'bekliyor'})));
       if(ok){ S.drafts['tt-'+k]=''; S.drafts['td-'+k]=''; }
@@ -747,7 +776,7 @@ async function formAct(f, ds){
       break; }
     case 'addNote': {
       const text=D('note').trim(); if(!text) return;
-      if(needName()) return;
+      if(needName(f,ds)) return;
       const row={meeting_id:m.id, topic:ds.topic, kind:S.kind, body:text, by_label:S.myName.trim(), created_at:Date.now()};
       if(S.kind==='gorev' && D('owner').trim()) row.owner=D('owner').trim();
       if(await guard(()=>q(sb.from('notes').insert(row)))){ S.drafts.note=''; S.drafts.owner=''; }
@@ -812,7 +841,20 @@ function summaryText(){
 }
 
 /* ---------- render ---------- */
-function sched(){ if(rq) return; rq=true; requestAnimationFrame(()=>{ rq=false; render(); }); }
+let downAt=0, bgPend=false;
+document.addEventListener('pointerdown', ()=>{ downAt=Date.now(); }, true);
+['pointerup','pointercancel'].forEach(n=>document.addEventListener(n, ()=>{ setTimeout(()=>{ downAt=0; },0); }, true));
+document.addEventListener('focusout', ()=>{ if(bgPend) setTimeout(sched,0); });
+function sched(){
+  if(rq) return; rq=true;
+  requestAnimationFrame(()=>{
+    rq=false;
+    if(downAt && Date.now()-downAt<1000){ setTimeout(sched,120); return; }
+    bgPend=false; render();
+  });
+}
+/* arka plan yenilemesi: kullanıcı tarih ya da liste seçerken bekler */
+function schedBg(){ const a=document.activeElement; if(a && a.matches && a.matches('select,input[type=date]') && document.hasFocus()){ bgPend=true; return; } sched(); }
 const inp = (key, ph, extra='') => `<input type="text" id="f-${key}" data-draft="${key}" value="${esc(D(key))}" placeholder="${esc(ph)}" ${extra}>`;
 const ta = (key, ph, rows=2, extra='') => `<textarea id="f-${key}" data-draft="${key}" rows="${rows}" placeholder="${esc(ph)}" ${extra}>${esc(D(key))}</textarea>`;
 
@@ -834,14 +876,14 @@ function panels(){
   const m=cur();
   if(S.panel==='new'){
     const carryN = m ? S.topics.filter(t=>(t.status||'bekliyor')!=='konusuldu').length : 0;
-    return `<form class="panel" data-form="newMeeting"><h2>Yeni toplantı</h2>
+    return `<form novalidate class="panel" data-form="newMeeting"><h2>Yeni toplantı</h2>
       <div class="grid2"><label class="field"><span>Başlık</span>${inp('nm-title','Yönetim Kurulu Toplantısı')}</label>
       <label class="field"><span>Tarih</span><input type="date" id="f-nm-date" data-draft="nm-date" value="${esc(D('nm-date'))}"></label></div>
       ${carryN?`<label class="check"><input type="checkbox" id="f-carry" checked> “${esc(m.title||'Önceki toplantı')}” toplantısından konuşulmayan ve ertelenen ${carryN} konuyu aktar</label>`:''}
       <div class="rowend"><button type="button" class="btn ghost" data-act="panel" data-p="new">Vazgeç</button><button class="btn pri">Oluştur</button></div></form>`;
   }
   if(S.panel==='edit' && m){
-    return `<form class="panel" data-form="editMeeting"><h2>Toplantıyı düzenle</h2>
+    return `<form novalidate class="panel" data-form="editMeeting"><h2>Toplantıyı düzenle</h2>
       <div class="grid2"><label class="field"><span>Başlık</span>${inp('em-title','Başlık')}</label>
       <label class="field"><span>Tarih</span><input type="date" id="f-em-date" data-draft="em-date" value="${esc(D('em-date'))}"></label></div>
       <div class="rowend">
@@ -853,7 +895,7 @@ function panels(){
     const rows=S.depts.map((d,i)=>`<div class="drow"><span class="dot" style="--dc:var(--c${(i%8)+1})"></span>
       <input type="text" id="dn-${d.id}" data-rename="${d.id}" value="${esc(S.drafts['dn-'+d.id] ?? d.name)}" aria-label="Departman adı">
       <span><button type="button" class="btn ghost sm" data-act="deptMove" data-id="${d.id}" data-d="-1" ${i===0?'disabled':''} aria-label="Yukarı">↑</button><button type="button" class="btn ghost sm" data-act="deptMove" data-id="${d.id}" data-d="1" ${i===S.depts.length-1?'disabled':''} aria-label="Aşağı">↓</button><button type="button" class="btn ghost sm danger" data-act="deptDel" data-id="${d.id}">${S.confirm==='d:'+d.id?'Sil?':'×'}</button></span></div>`).join('');
-    return `<form class="panel" data-form="addDept"><h2>Departmanlar</h2>
+    return `<form novalidate class="panel" data-form="addDept"><h2>Departmanlar</h2>
       <p class="hint">“Genel” bölümü her zaman en başta durur. İsmi değiştirmek için kutuya yazıp başka yere tıkla.</p>
       <div class="dlist">${rows||'<p class="muted">Henüz departman yok.</p>'}</div>
       <div class="crow">${inp('dept-new','Yeni departman adı','style="flex:1;min-width:160px"')}<button class="btn pri">Ekle</button>
@@ -882,7 +924,7 @@ function clockText(m){
   return `${fmtTime(m.startedAt)} başladı · ${dur(end-Number(m.startedAt))}`;
 }
 function topicRow(t){
-  if(S.editTopic===t.id) return `<li class="topic"><span class="no">${t._no}</span><form class="editbox" data-form="saveTopic" data-id="${t.id}">
+  if(S.editTopic===t.id) return `<li class="topic"><span class="no">${t._no}</span><form novalidate class="editbox" data-form="saveTopic" data-id="${t.id}">
     ${inp('et-'+t.id,'Konu başlığı')}${ta('ed-'+t.id,'Açıklama (isteğe bağlı)',2)}
     <div class="rowend" style="margin:0"><button type="button" class="btn ghost sm" data-act="cancelEdit">Vazgeç</button><button class="btn pri sm">Kaydet</button></div></form><span></span></li>`;
   const st=t.status||'bekliyor';
@@ -897,26 +939,25 @@ function viewGundem(){
   <div class="board">${gs.map(g=>`<article class="dept ${g.genel?'genel':''}" style="--dept:var(--c${g.ci})">
     <header><span class="dot" style="--dc:var(--c${g.ci})"></span><h3>${esc(g.name)}</h3><span class="count">${g.topics.length?g.topics.length+' konu':''}</span></header>
     <ol class="topics">${g.topics.map(topicRow).join('')}</ol>
-    ${g.id==='_orphan'?'':`<form class="add ${D('tt-'+g.id)?'has':''}" data-form="addTopic" data-dept="${g.id}">
+    ${g.id==='_orphan'?'':`<form novalidate class="add ${D('tt-'+g.id)||S.open==='addTopic:'+g.id?'has':''}" data-form="addTopic" data-dept="${g.id}">
       ${inp('tt-'+g.id, g.genel?'Genel bir konu ekle…':'Konu ekle…', 'aria-label="Konu başlığı"')}
       <div class="more">${ta('td-'+g.id,'Kısa açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Gündeme ekle</button></div></div></form>`}
   </article>`).join('')}</div>`;
 }
 const dateIn = (key, val, extra='') => `<input type="date" id="f-${key}" data-draft="${key}" value="${esc(val)}" ${extra}>`;
-const startLim = () => `min="${S.month}-01" max="${monthEnd(S.month)}"`;
-function dateFields(sk, ek, sv, lim){
-  return `<div class="two"><label class="field"><span>Başlangıç</span>${dateIn(sk,sv,lim)}</label>
+function dateFields(sk, ek, sv){
+  return `<div class="two"><label class="field"><span>Başlangıç</span>${dateIn(sk,sv)}</label>
     <label class="field"><span>Bitiş / deadline</span>${dateIn(ek,D(ek))}</label></div>`;
 }
 function progFields(){
-  return `${inp('ept','Ne planlanıyor?','aria-label="Program başlığı"')}${dateFields('epd','epe',D('epd'),'')}
+  return `${inp('ept','Ne planlanıyor?','aria-label="Program başlığı"')}${dateFields('epd','epe',D('epd'))}
     <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('epo','Ad Soyad')}</label>
     ${ta('epx','Açıklama (isteğe bağlı)',2)}`;
 }
 function progGroups(){ return [{id:'genel',name:'Genel',ci:0,genel:true}, ...S.depts.map((d,i)=>({id:d.id,name:d.name,ci:(i%8)+1}))]; }
 function calDept(){ const v=S.drafts.cdept ?? (S.pdept || lsGet('yta-yk-dept') || ''); return progGroups().some(g=>g.id===v) ? v : ''; }
 function progRow(p, cal){
-  if(S.editProg===p.id) return `<li class="topic" style="grid-template-columns:1fr"><form class="editbox" data-form="saveProg" data-id="${p.id}">${progFields()}
+  if(S.editProg===p.id) return `<li class="topic" style="grid-template-columns:1fr"><form novalidate class="editbox" data-form="saveProg" data-id="${p.id}">${progFields()}
     <div class="rowend" style="margin:0"><button type="button" class="btn ghost sm" data-act="cancelEdit">Vazgeç</button><button class="btn pri sm">Kaydet</button></div></form></li>`;
   const pg=cal && progGroups().find(g=>g.id===p.dept);
   const di=dlInfo(p);
@@ -962,11 +1003,11 @@ function viewCal(){
     ${und.length?`<section class="side undated"><h2>Günü belli olmayanlar</h2><p>Takvime yerleştirmek için “Düzenle”ye basıp tarih seç.</p><ol class="topics">${und.map(p=>progRow(p,true)).join('')}</ol></section>`:''}</div>
   <section class="side" aria-label="Seçili gün"><h2>${esc(fmtDate(S.day))}</h2>
     ${dl.length?`<ol class="topics">${dl.map(p=>progRow(p,true)).join('')}</ol>`:`<p>Bu güne henüz program eklenmedi.</p>`}
-    <form class="add" data-form="addCal">${inp('ct','Program ekle…','aria-label="Program başlığı"')}
-      <div class="more">${dateFields('cs','ce',D('cs')||S.day,startLim())}
+    <form novalidate class="add" data-form="addCal">${inp('ct','Program ekle…','aria-label="Program başlığı"')}
+      <div class="more">${dateFields('cs','ce',D('cs')||S.day)}
       <div class="two"><label class="field"><span>Departman</span><select id="f-cdept" data-draft="cdept"><option value="">Seç…</option>${gs.map(g=>`<option value="${g.id}" ${sel===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('co','Ad Soyad')}</label></div>
-      ${ta('cx','Açıklama (isteğe bağlı)',2)}<div class="rowend"><span class="muted" style="font-size:13px;flex:1;min-width:140px">Tek günlük işte bitişi boş bırak.</span><button class="btn pri sm">Ekle</button></div></div></form></section></div>`;
+      ${ta('cx','Açıklama (isteğe bağlı)',2)}<div class="rowend"><span class="muted" style="font-size:13px;flex:1;min-width:140px">Bitiş yazarsan Deadline’lar’da da görünür.</span><button class="btn pri sm">Ekle</button></div></div></form></section></div>`;
 }
 function viewDeadlines(){
   const all=S.dls.filter(p=>!S.pdept || p.dept===S.pdept), td=todayIso(), wk=addDays(td,7);
@@ -993,15 +1034,15 @@ function viewProgram(){
   <div class="board">${gs.map(g=>{ const l=of(g); return `<article class="dept ${g.genel?'genel':''}" style="--dept:var(--c${g.ci})">
     <header><span class="dot" style="--dc:var(--c${g.ci})"></span><h3>${esc(g.name)}</h3><span class="count">${l.length?l.length+' program':''}</span></header>
     <ol class="topics">${l.map(p=>progRow(p)).join('')}</ol>
-    ${g.id==='_orphan'?'':`<form class="add ${D('pt-'+g.id)?'has':''}" data-form="addProg" data-dept="${g.id}">
+    ${g.id==='_orphan'?'':`<form novalidate class="add ${D('pt-'+g.id)||S.open==='addProg:'+g.id?'has':''}" data-form="addProg" data-dept="${g.id}">
       ${inp('pt-'+g.id, g.genel?'Tüm ekibi ilgilendiren bir program ekle…':'Program ekle…', 'aria-label="Program başlığı"')}
-      <div class="more">${dateFields('pd-'+g.id,'pe-'+g.id,D('pd-'+g.id),startLim())}
+      <div class="more">${dateFields('pd-'+g.id,'pe-'+g.id,D('pd-'+g.id)||defDay())}
       <label class="field"><span>Sorumlu (isteğe bağlı)</span>${inp('po-'+g.id,'Ad Soyad')}</label>
-      ${ta('px-'+g.id,'Açıklama (isteğe bağlı)',2)}<div class="rowend"><button class="btn pri sm">Programa ekle</button></div></div></form>`}
+      ${ta('px-'+g.id,'Açıklama (isteğe bağlı)',2)}<div class="rowend"><span class="muted" style="font-size:13px;flex:1;min-width:140px">Bitiş yazarsan Deadline’lar’da da görünür.</span><button class="btn pri sm">Programa ekle</button></div></div></form>`}
   </article>`; }).join('')}</div>`;
 }
 function noteItem(n){
-  if(S.editNote===n.id) return `<li class="nt"><span class="kb ${n.kind}">${KIND[n.kind]||'Not'}</span><form class="editbox" data-form="saveNote" data-id="${n.id}">${ta('en-'+n.id,'Not',2,'data-enter')}
+  if(S.editNote===n.id) return `<li class="nt"><span class="kb ${n.kind}">${KIND[n.kind]||'Not'}</span><form novalidate class="editbox" data-form="saveNote" data-id="${n.id}">${ta('en-'+n.id,'Not',2,'data-enter')}
     <div class="rowend" style="margin:0"><button type="button" class="btn ghost sm" data-act="cancelEdit">Vazgeç</button><button class="btn pri sm">Kaydet</button></div></form><span></span></li>`;
   return `<li class="nt"><span class="kb ${n.kind}">${KIND[n.kind]||'Not'}</span><div style="min-width:0"><p>${esc(n.text)}</p>
     <p class="meta">${n.owner?`Sorumlu: <b>${esc(n.owner)}</b> · `:''}${esc(who(n))} · ${esc(fmtTime(n.createdAt))}</p></div>
@@ -1009,7 +1050,7 @@ function noteItem(n){
 }
 function composer(topic){
   const seg=['not','karar','gorev'].map(k=>`<button type="button" data-act="kind" data-k="${k}" aria-pressed="${S.kind===k}">${KIND[k]}</button>`).join('');
-  return `<form class="composer" data-form="addNote" data-topic="${topic}">
+  return `<form novalidate class="composer" data-form="addNote" data-topic="${topic}">
     ${ta('note', S.kind==='karar'?'Alınan kararı yaz…':S.kind==='gorev'?'Yapılacak işi yaz…':'Not al… (Enter ile ekle, Shift+Enter yeni satır)',2,'data-enter')}
     <div class="crow"><div class="seg" role="group" aria-label="Not türü">${seg}</div>
       ${S.kind==='gorev'?`<div class="owner">${inp('owner','Sorumlu (isteğe bağlı)')}</div>`:'<span style="flex:1"></span>'}
@@ -1142,7 +1183,7 @@ function viewTutanak(m){
   <article class="paper" id="tutanak">${tutanakBody(m)}</article>`;
 }
 function gateView(){
-  return `<form class="panel gate" data-form="gate"><h2>Kurul şifresi</h2>
+  return `<form novalidate class="panel gate" data-form="gate"><h2>Kurul şifresi</h2>
     <p class="hint">Bu sayfa YTA yönetim kuruluna özel. Şifreyi bir kere gir, bu cihaz hatırlar.</p>
     <div class="crow"><input type="password" id="f-gate" data-draft="gate" value="${esc(D('gate'))}" placeholder="Şifre" autocomplete="current-password" style="flex:1;min-width:160px"><button class="btn pri">Gir</button></div>
     ${S.gateErr?`<p class="meta" style="color:var(--danger)">${esc(S.gateErr)}</p>`:''}</form>`;
@@ -1164,8 +1205,9 @@ function render(){
       <p><button class="btn pri" data-act="panel" data-p="new">İlk toplantıyı oluştur</button></p></div>`;
     else body = off + bar(m) + `<div style="margin-top:12px">${panels()}</div>` + (S.tab==='toplanti'?viewToplanti(m):S.tab==='ozet'?viewOzet(m):S.tab==='tutanak'?viewTutanak(m):viewGundem());
   }
-  app.innerHTML = header() + `<main class="wrap">${body}</main><footer class="foot wrap"><span>Young Travellers Association · Yönetim Kurulu</span><a href="https://youngtravellers.org" target="_blank" rel="noopener">youngtravellers.org</a></footer>` + (S.toast?`<div class="toast" role="status">${esc(S.toast)}</div>`:'');
+  app.innerHTML = header() + `<main class="wrap">${body}</main><footer class="foot wrap"><span>Young Travellers Association · Yönetim Kurulu</span><a href="https://youngtravellers.org" target="_blank" rel="noopener">youngtravellers.org</a></footer>` + askView();
   if(fid){ const el=document.getElementById(fid); if(el){ el.focus({preventScroll:true}); try{ if(s1!=null) el.setSelectionRange(s1,s2); }catch(e){} } }
+  if(S.focus){ const el=document.getElementById(S.focus); S.focus=''; if(el) el.focus({preventScroll:true}); }
   window.scrollTo(0,sy);
 }
 
@@ -1173,12 +1215,24 @@ function render(){
 app.addEventListener('input', e=>{
   const t=e.target;
   if(t.dataset && t.dataset.mfield){ S.drafts['tu-'+t.dataset.mfield]=t.value; return; }
-  if(t.id==='myname'){ S.myName=t.value; return; }
+  if(t.id==='myname'){ S.myName=t.value; lsSet('yta-yk-name', t.value.trim()); return; }
   if(t.dataset && t.dataset.rename){ S.drafts['dn-'+t.dataset.rename]=t.value; return; }
   const k=t.dataset && t.dataset.draft; if(k) S.drafts[k]=t.value;
 });
 app.addEventListener('click', e=>{ const b=e.target.closest('[data-act]'); if(!b || b.disabled) return; e.preventDefault(); act(b.dataset.act, b.dataset); });
-app.addEventListener('submit', e=>{ e.preventDefault(); formAct(e.target.dataset.form, e.target.dataset); });
+let busy=false;
+app.addEventListener('submit', async e=>{
+  e.preventDefault(); if(busy) return;
+  const f=e.target; const bad=[...f.querySelectorAll('input[type=date]')].find(x=>x.validity && x.validity.badInput);
+  if(bad){ toast('Tarih eksik kalmış, gün, ay ve yılı tamamla.'); bad.focus(); return; }
+  busy=true; try{ await formAct(f.dataset.form, {...f.dataset}); } finally{ busy=false; }
+});
+app.addEventListener('focusin', e=>{
+  const f=e.target.closest('form.add[data-dept]'); if(!f) return;
+  const k=f.dataset.form+':'+f.dataset.dept; if(S.open===k) return; S.open=k;
+  app.querySelectorAll('form.add.has[data-dept]').forEach(x=>{ if(x!==f && !x.querySelector('input').value.trim()) x.classList.remove('has'); });
+  f.classList.add('has');
+});
 app.addEventListener('keydown', e=>{
   if(e.key==='Enter' && !e.shiftKey && !e.isComposing && e.target.matches('textarea[data-enter]')){ e.preventDefault(); e.target.form.requestSubmit(); }
 });
@@ -1200,8 +1254,8 @@ app.addEventListener('change', e=>{
 });
 window.addEventListener('hashchange', ()=>{ if(location.hash==='#program'){ setView('program', true); return; } if(/^#m-/.test(location.hash)) setView('toplanti', true); const h=(location.hash||'').replace(/^#m-/,''); if(h && S.meetings.some(m=>m.id===h)) selectMeeting(h, true); });
 setInterval(()=>{ const m=cur(); if(!m) return; document.querySelectorAll('[data-clock]').forEach(el=>el.textContent=clockText(m)); }, 20000);
-setInterval(()=>{ if(document.visibilityState==='visible') refresh(); }, 10000);
-document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') refresh(); });
+setInterval(()=>{ if(document.visibilityState==='visible') refresh(true); }, 10000);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') refresh(true); });
 
 /* ---------- boot ---------- */
 function setErr(e){
@@ -1227,7 +1281,7 @@ async function start(){
   S.phase='ready';
   try{
     ch = sb.channel('yta-yk-degisiklik');
-    ch.on('broadcast', {event:'chg'}, ()=>refresh()).subscribe();
+    ch.on('broadcast', {event:'chg'}, ()=>refresh(true)).subscribe();
   }catch(e){ ch=null; }
   await refresh();
   sched();
